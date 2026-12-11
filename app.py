@@ -44,13 +44,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from dotenv import dotenv_values
+try:
+    from dotenv import dotenv_values
+except Exception:
+    def dotenv_values(_path):
+        return {}
 
 try:
     import upstox_client
     from upstox_client.rest import ApiException
     HAS_UPSTOX_SDK = True
-except ImportError:
+except Exception:
     upstox_client = None
     ApiException = Exception
     HAS_UPSTOX_SDK = False
@@ -2204,9 +2208,171 @@ class ScreenRequestHandler(BaseHTTPRequestHandler):
             self.send_error(404, "Not found")
 
 
-# Vercel Python Serverless entrypoint compatibility
-class handler(ScreenRequestHandler):
-    pass
+# ==============================================================================
+# VERCEL WSGI ENTRYPOINT (`app` / `application` — PEP 3333 compliant)
+# ==============================================================================
+def _wsgi_check_auth(environ: dict) -> bool:
+    required_pw = get_app_password()
+    if not required_pw:
+        return True
+    auth_header = str(environ.get("HTTP_AUTHORIZATION") or "")
+    if auth_header.startswith("Basic "):
+        try:
+            decoded = base64.b64decode(auth_header[6:].strip()).decode("utf-8", errors="ignore")
+            _, _, provided_pw = decoded.partition(":")
+            if hmac.compare_digest(provided_pw, required_pw):
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _wsgi_app(environ: dict, start_response):
+    """
+    PEP 3333 WSGI callable serving `/`, `/apk`, `/api/state`, `/api/control`, `/api/stream`, and `/healthz`.
+    """
+    try:
+        raw_path = str(environ.get("PATH_INFO") or "/")
+        raw_query = str(environ.get("QUERY_STRING") or "")
+        method = str(environ.get("REQUEST_METHOD") or "GET").upper()
+
+        qs = parse_qs(raw_query)
+        flat_q = {k: v[0] for k, v in qs.items() if v}
+        route_override = flat_q.get("route", "")
+        if route_override == "state":
+            route_path = "/api/state"
+        elif route_override == "control":
+            route_path = "/api/control"
+        elif route_override == "stream":
+            route_path = "/api/stream"
+        elif route_override == "healthz":
+            route_path = "/healthz"
+        else:
+            route_path = raw_path or "/"
+
+        if route_path == "/healthz":
+            body = json.dumps({"status": "ok", "serverless": IS_VERCEL}).encode("utf-8")
+            start_response("200 OK", [
+                ("Content-Type", "application/json; charset=utf-8"),
+                ("Cache-Control", "no-store"),
+                ("Content-Length", str(len(body))),
+            ])
+            return [body]
+
+        if not _wsgi_check_auth(environ):
+            msg = b"Password required (enter anything as username, and your APP_PASSWORD as password)."
+            start_response("401 Unauthorized", [
+                ("WWW-Authenticate", 'Basic realm="Personal NIFTY Order Book Screen"'),
+                ("Content-Type", "text/plain; charset=utf-8"),
+                ("Content-Length", str(len(msg))),
+            ])
+            return [msg]
+
+        if method == "POST" and route_path == "/api/control":
+            try:
+                content_len = int(environ.get("CONTENT_LENGTH") or 0)
+            except Exception:
+                content_len = 0
+            wsgi_in = environ.get("wsgi.input")
+            raw_body = wsgi_in.read(content_len) if (wsgi_in and content_len > 0) else b"{}"
+            try:
+                payload = json.loads(raw_body.decode("utf-8"))
+            except Exception:
+                payload = {}
+            snapshot = ENGINE.apply_control(payload)
+            body = json.dumps(snapshot).encode("utf-8")
+            start_response("200 OK", [
+                ("Content-Type", "application/json; charset=utf-8"),
+                ("Cache-Control", "no-store"),
+                ("Content-Length", str(len(body))),
+            ])
+            return [body]
+
+        if route_path in ("/", "/index.html"):
+            html_file = INDEX_HTML_PATH if INDEX_HTML_PATH.exists() else Path("index.html")
+            if not html_file.exists():
+                msg = b"index.html not found in deployment bundle."
+                start_response("404 Not Found", [
+                    ("Content-Type", "text/plain; charset=utf-8"),
+                    ("Content-Length", str(len(msg))),
+                ])
+                return [msg]
+            html_bytes = html_file.read_bytes()
+            start_response("200 OK", [
+                ("Content-Type", "text/html; charset=utf-8"),
+                ("Cache-Control", "no-cache"),
+                ("Content-Length", str(len(html_bytes))),
+            ])
+            return [html_bytes]
+
+        if route_path in ("/apk", "/nifty-orderbook.apk", "/NIFTY-OrderBook.apk"):
+            apk_file = (BASE_DIR / "NIFTY-OrderBook.apk")
+            if not apk_file.exists():
+                apk_file = Path("NIFTY-OrderBook.apk")
+            if not apk_file.exists():
+                msg = b"NIFTY-OrderBook.apk not found."
+                start_response("404 Not Found", [
+                    ("Content-Type", "text/plain; charset=utf-8"),
+                    ("Content-Length", str(len(msg))),
+                ])
+                return [msg]
+            apk_bytes = apk_file.read_bytes()
+            start_response("200 OK", [
+                ("Content-Type", "application/vnd.android.package-archive"),
+                ("Content-Disposition", 'attachment; filename="NIFTY-OrderBook.apk"'),
+                ("Cache-Control", "no-cache"),
+                ("Content-Length", str(len(apk_bytes))),
+            ])
+            return [apk_bytes]
+
+        if route_path == "/api/state":
+            if IS_VERCEL:
+                ENGINE.sync_serverless_tick(flat_q)
+            body = json.dumps(ENGINE.get_state_snapshot()).encode("utf-8")
+            start_response("200 OK", [
+                ("Content-Type", "application/json; charset=utf-8"),
+                ("Cache-Control", "no-store"),
+                ("Content-Length", str(len(body))),
+            ])
+            return [body]
+
+        if route_path == "/api/stream":
+            if IS_VERCEL:
+                ENGINE.sync_serverless_tick(flat_q)
+            payload = json.dumps(ENGINE.get_state_snapshot())
+            sse_bytes = f"data: {payload}\n\n".encode("utf-8")
+            start_response("200 OK", [
+                ("Content-Type", "text/event-stream; charset=utf-8"),
+                ("Cache-Control", "no-store"),
+                ("Content-Length", str(len(sse_bytes))),
+            ])
+            return [sse_bytes]
+
+        not_found = b"Not found"
+        start_response("404 Not Found", [
+            ("Content-Type", "text/plain; charset=utf-8"),
+            ("Content-Length", str(len(not_found))),
+        ])
+        return [not_found]
+
+    except Exception as exc:
+        err_body = json.dumps({"error": str(exc)[:300]}).encode("utf-8")
+        start_response("500 Internal Server Error", [
+            ("Content-Type", "application/json; charset=utf-8"),
+            ("Content-Length", str(len(err_body))),
+        ])
+        return [err_body]
+
+
+try:
+    from flask import Flask
+    _flask_wrapper = Flask(__name__)
+    _flask_wrapper.wsgi_app = _wsgi_app
+    app = _flask_wrapper
+except Exception:
+    app = _wsgi_app
+
+application = app
 
 
 def main():
