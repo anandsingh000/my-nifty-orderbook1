@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/*.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{*.apk,*.zip,Dockerfile,render.yaml,start_*}"
+    }
+  },
+  "headers": [
+    {
+      "source": "/NIFTY-OrderBook.apk",
+      "headers": [
+        { "key": "Content-Type", "value": "application/vnd.android.package-archive" },
+        { "key": "Content-Disposition", "value": "attachment; filename=\"NIFTY-OrderBook.apk\"" }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/api/state", "destination": "/api/index?route=state" },
+    { "source": "/api/control", "destination": "/api/index?route=control" },
+    { "source": "/api/stream", "destination": "/api/index?route=stream" },
+    { "source": "/healthz", "destination": "/api/index?route=healthz" },
+    { "source": "/apk", "destination": "/NIFTY-OrderBook.apk" }
+  ]
+}

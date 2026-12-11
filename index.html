@@ -1,0 +1,3450 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#030406" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>NIFTY Order Book &amp; Option OI Screen</title>
+  <style>
+    /* ========================================================================
+       COLOR & VISUAL SETTINGS (Top of file, 1-line comment per setting)
+       ======================================================================== */
+    :root {
+      --bg-app: #0b0f17;                 /* Main screen background colour (dark mode) */
+      --bg-panel: #111826;               /* Card / panel background colour */
+      --bg-panel-alt: #162032;           /* Header and subtle row hover background */
+      --border-subtle: #1f2b3e;          /* Panel divider border colour */
+      --text-primary: #e6edf7;           /* Main price and numbers text colour */
+      --text-secondary: #93a4bd;         /* Labels and secondary info colour */
+      --text-muted: #5d708c;             /* Muted axis ticks and helper text */
+      --buy-solid: #10b981;              /* Solid green bar for top 3 largest buy bands */
+      --buy-soft: rgba(16, 185, 129, 0.22); /* Soft green bar for normal waiting buy bands */
+      --buy-text: #34d399;               /* Buy numbers text colour */
+      --sell-solid: #ef4444;             /* Solid red bar for top 3 largest sell bands */
+      --sell-soft: rgba(239, 68, 68, 0.22); /* Soft red bar for normal waiting sell bands */
+      --sell-text: #f87171;              /* Sell numbers text colour */
+      --accent-blue: #3b82f6;            /* Active button & ATM strike highlight colour */
+      --accent-amber: #f59e0b;           /* Mid-price marker & warning banner colour */
+      --row-atm: rgba(59, 130, 246, 0.16); /* ATM option strike row highlight */
+      --row-mid: rgba(245, 158, 11, 0.15); /* Current price row highlight in ladder */
+    }
+
+    html[data-theme="light"] {
+      --bg-app: #f1f5f9;
+      --bg-panel: #ffffff;
+      --bg-panel-alt: #f8fafc;
+      --border-subtle: #cbd5e1;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --buy-solid: #059669;
+      --buy-soft: rgba(5, 150, 105, 0.20);
+      --buy-text: #047857;
+      --sell-solid: #dc2626;
+      --sell-soft: rgba(220, 38, 38, 0.18);
+      --sell-text: #b91c1c;
+      --accent-blue: #2563eb;
+      --accent-amber: #d97706;
+      --row-atm: rgba(37, 99, 235, 0.11);
+      --row-mid: rgba(217, 119, 6, 0.13);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg-app);
+      color: var(--text-primary);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top Bar — Single clean horizontal row on laptop/desktop */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 10px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
+
+    .contract-badge {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .contract-name {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .price-big {
+      font-size: 18.5px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+    }
+
+    .chg-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    .chg-up { color: var(--buy-text); background: var(--buy-soft); }
+    .chg-dn { color: var(--sell-text); background: var(--sell-soft); }
+
+    .meta-pills {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: nowrap;
+    }
+
+    .pill {
+      font-size: 10px;
+      color: var(--text-secondary);
+      background: var(--bg-panel-alt);
+      border: 1px solid var(--border-subtle);
+      padding: 3px 5px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+
+    .pill strong {
+      color: var(--text-primary);
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .dot-green { background: #10b981; box-shadow: 0 0 6px #10b981; }
+    .dot-amber { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+    .dot-red   { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      background: var(--bg-panel-alt);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .seg-btn {
+      background: transparent;
+      color: var(--text-secondary);
+      border: none;
+      padding: 4px 6px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+    .seg-btn:hover {
+      color: var(--text-primary);
+    }
+    .seg-btn.active {
+      background: var(--accent-blue);
+      color: #ffffff;
+    }
+
+    .action-btn {
+      background: var(--bg-panel-alt);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .action-btn.active {
+      border-color: var(--accent-amber);
+      color: var(--accent-amber);
+    }
+
+    /* Notice / Token Help Banner */
+    .banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 14px;
+      font-size: 12px;
+      background: rgba(245, 158, 11, 0.14);
+      border-bottom: 1px solid rgba(245, 158, 11, 0.38);
+      color: var(--text-primary);
+    }
+    .banner.error {
+      background: rgba(239, 68, 68, 0.15);
+      border-bottom-color: rgba(239, 68, 68, 0.45);
+    }
+    .banner.visible {
+      display: flex;
+    }
+    .banner-btn {
+      background: var(--accent-amber);
+      color: #0b0f17;
+      border: none;
+      border-radius: 5px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* Main 3-Column Grid */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.15fr 1.15fr 1.1fr;
+      gap: 8px;
+      padding: 8px;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 11px;
+      background: var(--bg-panel-alt);
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 12px;
+      font-weight: 700;
+      min-height: 35px;
+    }
+
+    .panel-sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    /* Sub-header summary strip (exact same height on Candles + Order Book so Y-axis aligns!) */
+    .sync-subheader {
+      height: 34px;
+      min-height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 11px;
+      color: var(--text-secondary);
+      gap: 8px;
+    }
+
+    /* Shared-height plot body for Candles & Order Book */
+    .sync-body {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sync-footer {
+      height: 26px;
+      min-height: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--bg-panel-alt);
+    }
+
+    /* Candle Canvas */
+    #candleCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Order Book Imbalance Strip */
+    .imbalance-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .imbalance-bar {
+      flex: 1;
+      height: 6px;
+      background: var(--sell-soft);
+      border-radius: 3px;
+      overflow: hidden;
+      display: flex;
+    }
+    .imbalance-buy {
+      background: var(--buy-solid);
+      height: 100%;
+      transition: width 0.2s ease;
+    }
+
+    /* Order Book Ladder Rows */
+    .book-ladder {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .book-row {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 78px 1fr;
+      align-items: center;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.05);
+      font-size: 11.5px;
+      line-height: 1;
+    }
+    .book-row.is-mid {
+      background: var(--row-mid);
+    }
+
+    .book-side {
+      height: 100%;
+      position: relative;
+      display: flex;
+      align-items: center;
+      padding: 0 6px;
+      overflow: hidden;
+    }
+    .book-side.buy {
+      justify-content: flex-end;
+    }
+    .book-side.sell {
+      justify-content: flex-start;
+    }
+
+    .depth-bar {
+      position: absolute;
+      top: 1px;
+      bottom: 1px;
+      border-radius: 2px;
+      transition: width 0.16s ease;
+    }
+    .book-side.buy .depth-bar {
+      right: 0;
+      background: var(--buy-soft);
+    }
+    .book-side.buy .depth-bar.solid {
+      background: var(--buy-solid);
+    }
+    .book-side.sell .depth-bar {
+      left: 0;
+      background: var(--sell-soft);
+    }
+    .book-side.sell .depth-bar.solid {
+      background: var(--sell-solid);
+    }
+
+    .lot-label {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+    .lot-label.solid-label {
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+    }
+    html[data-theme="light"] .lot-label.solid-label {
+      color: #0f172a;
+      text-shadow: 0 0 4px rgba(255, 255, 255, 0.85);
+    }
+
+    .rank-tag {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: rgba(0, 0, 0, 0.45);
+      color: #ffffff;
+    }
+
+    .price-cell {
+      text-align: center;
+      font-weight: 700;
+      font-size: 11.5px;
+      color: var(--text-primary);
+      border-left: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .book-row.is-mid .price-cell {
+      color: var(--accent-amber);
+      font-weight: 800;
+    }
+
+    /* Option OI Right Panel */
+    .oi-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 7px 9px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .oi-card {
+      background: var(--bg-panel-alt);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 5px 8px;
+    }
+    .oi-card-title {
+      font-size: 10px;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .oi-card-val {
+      font-size: 13.5px;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+    .oi-card-sub {
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .oi-table-head {
+      display: grid;
+      grid-template-columns: 58px 1fr 66px 1fr 58px;
+      padding: 5px 8px;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      background: var(--bg-panel-alt);
+      border-bottom: 1px solid var(--border-subtle);
+      text-align: center;
+    }
+
+    .oi-table-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .oi-row {
+      display: grid;
+      grid-template-columns: 58px 1fr 66px 1fr 58px;
+      align-items: center;
+      min-height: 25px;
+      padding: 1px 8px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.06);
+      font-size: 11px;
+    }
+    .oi-row.atm {
+      background: var(--row-atm);
+      border-top: 1px solid rgba(59, 130, 246, 0.45);
+      border-bottom: 1px solid rgba(59, 130, 246, 0.45);
+    }
+
+    .oi-chg {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-align: right;
+      padding-right: 4px;
+    }
+    .oi-chg.pe {
+      text-align: left;
+      padding-right: 0;
+      padding-left: 4px;
+    }
+    .pos { color: var(--buy-text); }
+    .neg { color: var(--sell-text); }
+
+    .oi-bar-cell {
+      position: relative;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      padding: 0 5px;
+      overflow: hidden;
+    }
+    .oi-bar-cell.ce { justify-content: flex-end; }
+    .oi-bar-cell.pe { justify-content: flex-start; }
+
+    .oi-bar {
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      border-radius: 2px;
+    }
+    .oi-bar-cell.ce .oi-bar {
+      right: 0;
+      background: var(--sell-soft); /* Call writers = overhead supply / resistance */
+    }
+    .oi-bar-cell.ce .oi-bar.top {
+      background: var(--sell-solid);
+    }
+    .oi-bar-cell.pe .oi-bar {
+      left: 0;
+      background: var(--buy-soft); /* Put writers = support floor */
+    }
+    .oi-bar-cell.pe .oi-bar.top {
+      background: var(--buy-solid);
+    }
+
+    .oi-val {
+      position: relative;
+      z-index: 1;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .oi-val.top {
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+    }
+    html[data-theme="light"] .oi-val.top {
+      color: #0f172a;
+      text-shadow: none;
+    }
+
+    .strike-cell {
+      text-align: center;
+      font-weight: 700;
+      color: var(--text-primary);
+      background: rgba(148, 163, 184, 0.06);
+      border-radius: 3px;
+      padding: 2px 0;
+    }
+    .oi-row.atm .strike-cell {
+      color: var(--accent-blue);
+      font-weight: 800;
+    }
+
+    /* Sleek dark scrollbars (no bright white Windows scrollbars) */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.24); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.42); }
+
+    /* Tab Switcher Accent */
+    .tab-group {
+      display: inline-flex;
+      background: var(--bg-panel-alt);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--text-secondary);
+      border: none;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+    .tab-btn:hover { color: var(--text-primary); }
+    .tab-btn.active {
+      background: #10b981;
+      color: #052016;
+    }
+
+    /* ========================================================================
+       TAB 1: UNIFIED 1-MIN CANDLES + LIVE ORDER BOOK FLOW (GIF Design)
+       ======================================================================== */
+    .orderflow-workspace {
+      gap: 0;
+      grid-template-columns: var(--c1, 1.06fr) 8px var(--c2, 1.30fr) 8px var(--c3, 1.02fr);
+    }
+    .flow-panel {
+      background: #030406;
+      border-color: #171f2c;
+    }
+    html[data-theme="light"] .flow-panel {
+      background: #ffffff;
+      border-color: #cbd5e1;
+    }
+    .flow-header {
+      background: #06080c;
+      border-bottom: 1px solid #141b26;
+      padding: 7px 12px;
+    }
+    html[data-theme="light"] .flow-header {
+      background: #f1f5f9;
+      border-bottom-color: #e2e8f0;
+    }
+    .flow-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: -0.1px;
+    }
+    .flow-legend-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 14px;
+      background: #07090d;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      font-size: 11.5px;
+      color: #9ca3af;
+    }
+    html[data-theme="light"] .flow-legend-bar {
+      background: #f8fafc;
+      color: #475569;
+    }
+    .flow-legend-items {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .flow-leg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .leg-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .leg-buy { background: #58c977; }
+    .leg-sell { background: #df6b53; }
+    .leg-pull { background: #eab308; }
+
+    /* ========================================================================
+       TAB 2: "BIG ORDERS RIGHT NOW" (Exact match to reference card + context)
+       ======================================================================== */
+    .workspace.hidden-tab {
+      display: none;
+    }
+    .big-workspace {
+      gap: 0;
+      grid-template-columns: var(--c1, 0.94fr) 8px var(--c2, 1.30fr) 8px var(--c3, 1.0fr);
+    }
+
+    .bo-card-shell {
+      background: #0d1117;
+      border: 1px solid #222b38;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      color: #e6edf3;
+    }
+    html[data-theme="light"] .bo-card-shell {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      color: #0f172a;
+    }
+
+    .bo-head {
+      padding: 14px 16px 11px;
+      border-bottom: 1px solid #1f2733;
+    }
+    html[data-theme="light"] .bo-head { border-bottom-color: #e2e8f0; }
+
+    .bo-head-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .bo-title {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+    }
+    .bo-updated {
+      font-size: 12px;
+      color: #8b949e;
+    }
+    .bo-sub {
+      font-size: 12px;
+      color: #7d8590;
+      margin-top: 3px;
+    }
+
+    .bo-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+    }
+
+    .bo-item {
+      padding: 13px 16px;
+      border-bottom: 1px solid #1b222d;
+    }
+    html[data-theme="light"] .bo-item { border-bottom-color: #e2e8f0; }
+
+    .bo-row1, .bo-row2 {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .bo-side-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.65px;
+      text-transform: uppercase;
+    }
+    .bo-mult {
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .bo-sell-col { color: #ef5350; }
+    .bo-buy-col  { color: #2dd4bf; }
+    html[data-theme="light"] .bo-buy-col { color: #059669; }
+    html[data-theme="light"] .bo-sell-col { color: #dc2626; }
+
+    .bo-row2 { margin-top: 3px; }
+    .bo-range {
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.35px;
+    }
+    .bo-dist {
+      font-size: 12.5px;
+      color: #94a3b8;
+    }
+
+    .bo-row3 {
+      margin-top: 6px;
+      font-size: 13px;
+      color: #c9d1d9;
+      font-weight: 500;
+    }
+    html[data-theme="light"] .bo-row3 { color: #334155; }
+
+    .bo-row4 {
+      margin-top: 3px;
+      font-size: 12px;
+      color: #6e7681;
+    }
+
+    .bo-empty {
+      padding: 32px 18px;
+      text-align: center;
+      font-size: 12.5px;
+      color: #7d8590;
+      line-height: 1.55;
+    }
+
+    .bo-footer {
+      padding: 12px 16px 14px;
+      border-top: 1px solid #222b38;
+      background: rgba(13, 17, 23, 0.96);
+    }
+    html[data-theme="light"] .bo-footer {
+      background: #f8fafc;
+      border-top-color: #cbd5e1;
+    }
+
+    .bo-stat-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      font-size: 12.5px;
+      margin-bottom: 7px;
+    }
+    .bo-stat-lbl { color: #8b949e; }
+    .bo-stat-val { font-weight: 700; }
+
+    .bo-tug-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-top: 4px;
+      margin-bottom: 6px;
+    }
+    .bo-tug-bar {
+      height: 7px;
+      border-radius: 4px;
+      background: #ef5350;
+      overflow: hidden;
+      display: flex;
+    }
+    .bo-tug-buy {
+      height: 100%;
+      background: #26a69a;
+      transition: width 0.2s ease;
+    }
+    .bo-disclaimer {
+      margin-top: 9px;
+      font-size: 11.5px;
+      color: #6e7681;
+      line-height: 1.38;
+    }
+
+    /* Right Panel of Big Orders Tab (Confluence + Activity Feed) */
+    .conf-section {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .conf-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 9px;
+      border-radius: 6px;
+      background: var(--bg-panel-alt);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 6px;
+      font-size: 11.5px;
+    }
+    .event-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 8px 12px;
+    }
+    .event-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.07);
+      font-size: 11.5px;
+    }
+
+    .chart-tools {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .chart-tool-btn {
+      background: var(--bg-panel);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      padding: 1px 7px;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.4;
+      cursor: pointer;
+      user-select: none;
+    }
+    .chart-tool-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--text-muted);
+    }
+    .chart-tool-btn.active {
+      color: #10b981;
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.12);
+    }
+    canvas {
+      user-select: none;
+      touch-action: none;
+    }
+
+    /* Draggable Vertical Splitters Between Boxes */
+    .col-resizer {
+      width: 8px;
+      cursor: col-resize;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      touch-action: none;
+      position: relative;
+      z-index: 5;
+    }
+    .col-resizer::after {
+      content: "";
+      width: 3px;
+      height: 36px;
+      border-radius: 3px;
+      background: rgba(148, 163, 184, 0.22);
+      transition: background 0.12s, height 0.12s;
+    }
+    .col-resizer:hover::after,
+    .col-resizer.dragging::after {
+      background: #3b82f6;
+      height: 64px;
+    }
+
+    /* Android Mobile Bottom Tab Bar (Hidden on Desktop, 1 Tab per Box on Mobile) */
+    .mobile-box-nav, .mob-apk-link {
+      display: none;
+    }
+
+    @media (max-width: 960px) {
+      .mob-apk-link {
+        display: inline-flex;
+        align-items: center;
+        text-decoration: none;
+        background: rgba(34, 197, 94, 0.16);
+        border: 1px solid rgba(34, 197, 94, 0.45);
+        color: #4ade80;
+        border-radius: 5px;
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 3px 8px;
+        white-space: nowrap;
+      }
+      html, body {
+        height: 100dvh;
+        max-height: 100dvh;
+        overflow: hidden;
+      }
+      .topbar {
+        flex-wrap: wrap;
+        padding: 6px 8px;
+        gap: 5px;
+      }
+      .brand-group {
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .brand-group::-webkit-scrollbar { display: none; }
+      .contract-name { font-size: 11.5px; }
+      .price-big { font-size: 14.5px; }
+      .chg-pill { font-size: 10px; padding: 1px 5px; }
+      .meta-pills {
+        gap: 4px;
+        flex-shrink: 0;
+      }
+      .pill { font-size: 9.5px; padding: 1px 5px; }
+      #clockPill { display: none; }
+      .controls {
+        width: 100%;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 1px;
+        gap: 5px;
+      }
+      .controls::-webkit-scrollbar { display: none; }
+      .controls > * { flex-shrink: 0; }
+      /* Desktop 2-tab switcher hidden on mobile because Bottom Bar gives 1 tab per box */
+      .controls .tab-group { display: none; }
+      .seg-btn, .action-btn {
+        font-size: 10.5px;
+        padding: 3px 8px;
+        white-space: nowrap;
+      }
+
+      .workspace, .orderflow-workspace, .big-workspace {
+        flex: 1;
+        min-height: 0;
+        height: auto;
+        display: flex;
+        flex-direction: column;
+        padding: 4px 4px 2px 4px;
+        gap: 0;
+      }
+      .workspace.hidden-tab {
+        display: none !important;
+      }
+      .col-resizer {
+        display: none !important;
+      }
+      .workspace > .panel,
+      .workspace > .bo-card-shell {
+        display: none !important;
+        width: 100% !important;
+        height: 100% !important;
+        flex: 1;
+        min-height: 0;
+      }
+      .workspace > .mobile-active-box {
+        display: flex !important;
+      }
+      .flow-legend-bar {
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .flow-legend-bar::-webkit-scrollbar { display: none; }
+
+      .mobile-box-nav {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        background: #05080e;
+        border-top: 1px solid #1a2436;
+        padding: 3px 2px calc(3px + env(safe-area-inset-bottom, 0px)) 2px;
+        flex-shrink: 0;
+        z-index: 50;
+      }
+      html[data-theme="light"] .mobile-box-nav {
+        background: #f8fafc;
+        border-top-color: #cbd5e1;
+      }
+      .mob-tab-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: #7c8da6;
+        padding: 5px 2px 4px 2px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        font-size: 9.5px;
+        font-weight: 600;
+        border-radius: 7px;
+        cursor: pointer;
+        position: relative;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .mob-tab-btn svg {
+        width: 16px;
+        height: 16px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .mob-tab-btn.active {
+        color: #4ade80;
+        background: rgba(34, 197, 94, 0.11);
+      }
+      html[data-theme="light"] .mob-tab-btn.active {
+        color: #059669;
+        background: rgba(16, 185, 129, 0.14);
+      }
+      .mob-badge {
+        position: absolute;
+        top: 2px;
+        right: 6px;
+        min-width: 13px;
+        height: 13px;
+        padding: 0 3px;
+        border-radius: 9px;
+        background: #ef4444;
+        color: #ffffff;
+        font-size: 8.5px;
+        font-weight: 700;
+        line-height: 13px;
+        text-align: center;
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP HEADER & CONTROLS -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="contract-badge">
+        <span class="contract-name" id="contractName">NIFTY DEMO FUT</span>
+        <span class="price-big" id="ltpDisplay">25,000.00</span>
+        <span class="chg-pill chg-up" id="chgDisplay">+0.00 (+0.00%)</span>
+      </div>
+
+      <div class="meta-pills">
+        <span class="pill" id="connPill">
+          <span class="status-dot dot-green" id="connDot"></span>
+          <strong id="connLabel">Demo</strong>
+        </span>
+        <span class="pill">Mid <strong id="midDisplay">25,000.00</strong></span>
+        <span class="pill">Sprd <strong id="spreadDisplay">0.50</strong></span>
+        <span class="pill">Lot <strong id="lotDisplay">65</strong></span>
+        <span class="pill" style="cursor:pointer;" onclick="toggleDepthMode()" title="Click in Upstox mode to toggle 30-level (full_d30) / 5-level (full) depth"><strong id="levelsDisplay">20 lvls</strong></span>
+        <span class="pill" id="clockPill">00:00:00</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <!-- Screen Tab Switcher -->
+      <div class="tab-group" title="Switch between Order Book screen and Big Orders right now">
+        <button class="tab-btn active" id="btnTabBook" onclick="switchTab('book')">Order Book</button>
+        <button class="tab-btn" id="btnTabBig" onclick="switchTab('big')">Big Orders</button>
+      </div>
+
+      <!-- Data Source Switch -->
+      <div class="seg-group" title="Switch between simulated Demo data and live Upstox Analytics Token">
+        <button class="seg-btn active" id="btnSourceDemo" onclick="setControl({source:'demo'})">Demo</button>
+        <button class="seg-btn" id="btnSourceUpstox" onclick="setControl({source:'upstox'})">Upstox</button>
+      </div>
+
+      <!-- Symbol Switch -->
+      <div class="seg-group" title="Switch index future (NSE NIFTY/BANKNIFTY or BSE SENSEX)">
+        <button class="seg-btn active" id="btnSymNifty" onclick="setControl({symbol:'NIFTY'})">NIFTY</button>
+        <button class="seg-btn" id="btnSymBank" onclick="setControl({symbol:'BANKNIFTY'})">BANKNIFTY</button>
+        <button class="seg-btn" id="btnSymSensex" onclick="setControl({symbol:'SENSEX'})">SENSEX</button>
+      </div>
+
+      <!-- Band Size -->
+      <div class="seg-group" title="Order book price band grouping size">
+        <button class="seg-btn" id="btnBand1" onclick="setControl({band_size:1})">1</button>
+        <button class="seg-btn" id="btnBand2" onclick="setControl({band_size:2})">2</button>
+        <button class="seg-btn active" id="btnBand5" onclick="setControl({band_size:5})">5</button>
+        <button class="seg-btn" id="btnBand10" onclick="setControl({band_size:10})">10 pt</button>
+      </div>
+
+      <!-- Price Scale Sync Toggle -->
+      <button class="action-btn active" id="btnScaleSync" onclick="toggleScaleSync()" title="Keep 1-min candles on the exact same vertical price scale as the order book">
+        Synced
+      </button>
+
+      <!-- Sound Alert Toggle (>500 lots within 10 pts) -->
+      <button class="action-btn" id="btnSound" onclick="toggleSound()" title="Beep when any band holds >500 lots within 10 points of price">
+        Beep: Off
+      </button>
+
+      <!-- Theme Switch -->
+      <button class="action-btn" id="btnTheme" onclick="toggleTheme()" title="Switch Light / Dark theme">
+        Light
+      </button>
+
+      <!-- Direct APK Download Link (Visible only in mobile browser, hidden on Desktop & inside installed APK) -->
+      <a class="mob-apk-link" id="mobApkLink" href="/NIFTY-OrderBook.apk" download="NIFTY-OrderBook.apk" target="_blank">⬇ APK</a>
+    </div>
+  </header>
+
+  <!-- STATUS / TOKEN RENEWAL BANNER (Shown when Upstox needs token or reconnects) -->
+  <div class="banner" id="statusBanner">
+    <span id="bannerText"></span>
+    <div style="display:flex; gap:6px;">
+      <button class="banner-btn" onclick="setControl({source:'upstox', reconnect:true})">Retry Upstox</button>
+      <button class="action-btn" id="btnDepthMode" style="display:none;" onclick="toggleDepthMode()">Mode: 5-Lvl (Free)</button>
+    </div>
+  </div>
+
+  <!-- TAB 1: 3 SEPARATE BOXES (1-Min Chart Box | GIF-Style Order Book Box | Option OI Box) -->
+  <main class="workspace orderflow-workspace" id="tabOrderBook">
+
+    <!-- BOX 1 (LEFT): SEPARATE 1-MINUTE CANDLE CHART -->
+    <section class="panel flow-panel" id="chartPanel">
+      <div class="panel-header flow-header">
+        <span>1-Minute Candles</span>
+        <div class="chart-tools">
+          <button class="chart-tool-btn" onclick="zoomChart('ob', 1.22)" title="Zoom Out (Scroll Down)">−</button>
+          <button class="chart-tool-btn" onclick="zoomChart('ob', 0.82)" title="Zoom In (Scroll Up)">+</button>
+          <button class="chart-tool-btn active" id="btnObAuto" onclick="resetChart('ob')" title="Reset live chart view (or Double-click)">Auto</button>
+        </div>
+      </div>
+
+      <div class="flow-legend-bar">
+        <span id="ohlcHover" style="color:var(--text-secondary); font-size:11px;">Scroll / Axis-Drag = Zoom · Drag = Pan</span>
+        <span id="formingCandleLbl" style="color:#94a3b8; font-size:11px; font-variant-numeric:tabular-nums;">forming · 0s</span>
+      </div>
+
+      <div class="sync-body">
+        <canvas id="candleCanvas"></canvas>
+      </div>
+
+      <div class="sync-footer" style="background:#0b0f16; border-top-color:#161e2b;">
+        <span id="candleCountLabel">0 × 1-min candles</span>
+        <span id="scaleRangeLabel">Range: —</span>
+      </div>
+    </section>
+
+    <div class="col-resizer" data-ws="tabOrderBook" data-idx="0" title="Drag left/right to resize boxes (Double-click to reset)"></div>
+
+    <!-- BOX 2 (CENTER): SEPARATE GIF-STYLE LIVE ORDER BOOK (Waiting · Bought/Sold · Pulled) -->
+    <section class="panel flow-panel mobile-active-box" id="bookPanel">
+      <div class="panel-header flow-header">
+        <span class="flow-title" id="flowTitle">Order book (lots waiting, per 5 points)</span>
+        <div class="chart-tools">
+          <button class="chart-tool-btn" onclick="zoomChart('dom', 1.18)" title="Show more price rows">−</button>
+          <button class="chart-tool-btn" onclick="zoomChart('dom', 0.85)" title="Zoom in price rows">+</button>
+          <button class="chart-tool-btn active" id="btnDomAuto" onclick="resetChart('dom')" title="Center Order Book on live price (or Double-click)">Auto</button>
+        </div>
+      </div>
+
+      <div class="flow-legend-bar" style="padding:5px 10px; background:#030406; flex-wrap:nowrap;">
+        <div class="flow-legend-items" style="gap:9px; font-size:10.5px; flex-wrap:nowrap; white-space:nowrap;">
+          <span class="flow-leg-item"><span class="leg-dot leg-buy"></span>buyers waiting · bought</span>
+          <span class="flow-leg-item"><span class="leg-dot leg-sell"></span>sellers waiting · sold</span>
+          <span class="flow-leg-item"><span class="leg-dot leg-pull"></span>pulled (cancelled)</span>
+        </div>
+        <span id="bookFormingLbl" style="color:#8b949e; font-size:10.5px; font-variant-numeric:tabular-nums; white-space:nowrap;">forming candle · 0s</span>
+      </div>
+
+      <div class="sync-body">
+        <canvas id="bookCanvas"></canvas>
+      </div>
+    </section>
+
+    <div class="col-resizer" data-ws="tabOrderBook" data-idx="1" title="Drag left/right to resize boxes (Double-click to reset)"></div>
+
+    <!-- BOX 3 (RIGHT): SEPARATE OPTION OPEN INTEREST -->
+    <section class="panel" id="oiPanel">
+      <div class="panel-header">
+        <span>Option Open Interest (Lots)</span>
+        <span class="panel-sub" id="oiRefreshMeta">Refreshes every 60s</span>
+      </div>
+
+      <div class="oi-cards">
+        <div class="oi-card">
+          <div class="oi-card-title">Max Call OI (Res)</div>
+          <div class="oi-card-val" style="color:var(--sell-text);" id="maxCeStrike">—</div>
+          <div class="oi-card-sub" id="maxCeLots">— lots</div>
+        </div>
+        <div class="oi-card">
+          <div class="oi-card-title">Max Put OI (Sup)</div>
+          <div class="oi-card-val" style="color:var(--buy-text);" id="maxPeStrike">—</div>
+          <div class="oi-card-sub" id="maxPeLots">— lots</div>
+        </div>
+        <div class="oi-card">
+          <div class="oi-card-title">PCR &amp; Expiry</div>
+          <div class="oi-card-val" id="pcrDisplay">—</div>
+          <div class="oi-card-sub" id="expiryDisplay">—</div>
+        </div>
+      </div>
+
+      <div class="oi-table-head">
+        <span>CE ΔOI</span>
+        <span>Call OI (Lots)</span>
+        <span>Strike</span>
+        <span>Put OI (Lots)</span>
+        <span>PE ΔOI</span>
+      </div>
+
+      <div class="oi-table-body" id="oiTableBody"></div>
+
+      <div class="sync-footer">
+        <span>Solid = Top 3 Call / Put OI strikes</span>
+        <span id="oiTotalsLabel">CE: — | PE: —</span>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- TAB 2: BIG ORDERS RIGHT NOW SCREEN -->
+  <main class="workspace big-workspace hidden-tab" id="tabBigOrders">
+
+    <!-- 1. LEFT CARD: Exact "Big orders right now" Reference Design -->
+    <section class="bo-card-shell" id="boListPanel">
+      <div class="bo-head">
+        <div class="bo-head-top">
+          <span class="bo-title">Big orders right now</span>
+          <span class="bo-updated" id="boUpdatedAgo">Updated 0s ago</span>
+        </div>
+        <div class="bo-sub">Nearest first · at least twice the usual size</div>
+      </div>
+
+      <div class="bo-list" id="boList"></div>
+
+      <div class="bo-footer">
+        <div class="bo-stat-row">
+          <span class="bo-stat-lbl" id="boDepthLbl">Depth within 20 pts</span>
+          <span class="bo-stat-val" id="boDepthVal">100% of usual</span>
+        </div>
+        <div class="bo-stat-row">
+          <span class="bo-stat-lbl">Spread</span>
+          <span class="bo-stat-val" id="boSpreadVal">0.50 pts · usual 0.50</span>
+        </div>
+        <div class="bo-tug-labels">
+          <span class="bo-buy-col" id="boBuyersPct">Buyers 50%</span>
+          <span class="bo-sell-col" id="boSellersPct">Sellers 50%</span>
+        </div>
+        <div class="bo-tug-bar">
+          <div class="bo-tug-buy" id="boTugFill" style="width:50%"></div>
+        </div>
+        <div class="bo-disclaimer" id="boDisclaimer">
+          Lots resting within 20 pts. They can be cancelled. Context, not a direction.
+        </div>
+      </div>
+    </section>
+
+    <div class="col-resizer" data-ws="tabBigOrders" data-idx="0" title="Drag left/right to resize boxes (Double-click to reset)"></div>
+
+    <!-- 2. CENTER PANEL: 1-Minute Candles with Resting Wall Zones Overlaid -->
+    <section class="panel" id="boChartPanel">
+      <div class="panel-header">
+        <span>1-Minute Price &amp; Resting Wall Zones</span>
+        <div class="chart-tools">
+          <span class="panel-sub" style="margin-right:4px;">Scroll / Axis-Drag = Zoom · Drag = Pan</span>
+          <button class="chart-tool-btn" onclick="zoomChart('bo', 1.25)" title="Zoom Out">−</button>
+          <button class="chart-tool-btn" onclick="zoomChart('bo', 0.8)" title="Zoom In">+</button>
+          <button class="chart-tool-btn active" id="btnBoAuto" onclick="resetChart('bo')" title="Auto-fit live view (or Double-click chart)">Auto</button>
+        </div>
+      </div>
+      <div class="sync-subheader">
+        <span id="boOhlcHover">Hover candle for OHLC · Shaded bands = active ≥2× resting walls</span>
+        <span id="boRangeLabel">—</span>
+      </div>
+      <div class="sync-body">
+        <canvas id="boZoneCanvas"></canvas>
+      </div>
+      <div class="sync-footer">
+        <span id="boBasisLabel">Spot ≈ — | Basis: —</span>
+        <span id="boUsualBandLabel">Usual band ≈ — lots</span>
+      </div>
+    </section>
+
+    <div class="col-resizer" data-ws="tabBigOrders" data-idx="1" title="Drag left/right to resize boxes (Double-click to reset)"></div>
+
+    <!-- 3. RIGHT PANEL: Strike OI Alignment & Resting Wall Log -->
+    <section class="panel" id="boLogPanel">
+      <div class="panel-header">
+        <span>Strike OI Alignment &amp; Wall Activity</span>
+        <span class="panel-sub">Futures wall vs Option OI</span>
+      </div>
+      <div class="conf-section" id="boConfluenceList"></div>
+      <div class="panel-header" style="border-top:1px solid var(--border-subtle);">
+        <span>Recent Wall Log (Appeared / Pulled)</span>
+        <span class="panel-sub">Session tracker</span>
+      </div>
+      <div class="event-list" id="boEventList"></div>
+    </section>
+
+  </main>
+
+  <!-- ANDROID / MOBILE BOTTOM NAVIGATION BAR: 1 DEDICATED TAB PER BOX -->
+  <nav class="mobile-box-nav" id="mobileBoxNav">
+    <button class="mob-tab-btn active" data-mob="book" onclick="switchMobileBox('book')">
+      <svg viewBox="0 0 24 24"><path d="M4 6h7M4 12h10M4 18h5M15 6h5M17 12h3M13 18h7"/></svg>
+      <span>Order Book</span>
+    </button>
+    <button class="mob-tab-btn" data-mob="chart" onclick="switchMobileBox('chart')">
+      <svg viewBox="0 0 24 24"><path d="M6 4v16M6 8h3v6H6zM12 6v12M12 9h3v5h-3zM18 5v14M18 10h3v5h-3z"/></svg>
+      <span>Chart</span>
+    </button>
+    <button class="mob-tab-btn" data-mob="oi" onclick="switchMobileBox('oi')">
+      <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18M12 4v16"/></svg>
+      <span>Option OI</span>
+    </button>
+    <button class="mob-tab-btn" data-mob="big" onclick="switchMobileBox('big')">
+      <span class="mob-badge" id="mNavBigBadge">0</span>
+      <svg viewBox="0 0 24 24"><path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/></svg>
+      <span>Big Orders</span>
+    </button>
+    <button class="mob-tab-btn" data-mob="zones" onclick="switchMobileBox('zones')">
+      <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="4" rx="1"/><rect x="3" y="15" width="18" height="4" rx="1"/><path d="M4 12h16"/></svg>
+      <span>Wall Chart</span>
+    </button>
+    <button class="mob-tab-btn" data-mob="log" onclick="switchMobileBox('log')">
+      <svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M5 6h.01M5 12h.01M5 18h.01"/></svg>
+      <span>OI &amp; Log</span>
+    </button>
+  </nav>
+
+  <script>
+    // ========================================================================
+    // FRONTEND SETTINGS (Top of script, 1-line comment per setting)
+    // ========================================================================
+    const REFRESH_MS = 1000;                // Page data refresh interval in milliseconds (1 second)
+    const ALERT_LOTS_THRESHOLD = 500;       // Beep alert lot threshold for a single price band
+    const ALERT_DISTANCE_POINTS = 10;       // Beep alert max distance in points from mid-price
+    const CANDLE_UP_COLOR = "#10b981";      // Bullish 1-minute candle body & wick colour
+    const CANDLE_DOWN_COLOR = "#ef4444";    // Bearish 1-minute candle body & wick colour
+    const MID_LINE_COLOR = "#f59e0b";       // Dashed current mid-price horizontal guide colour
+
+    let latestState = null;
+    let activeTab = "book";                 // "book" = Order Book screen, "big" = Big Orders right now
+    let syncPriceScale = true;
+    let soundEnabled = false;
+    let audioCtx = null;
+    let lastBeepTime = 0;
+    let hoverCandleIdx = -1;
+    let centeredOiOnce = false;
+    let lastChartSymbol = "";
+
+    // Interactive TradingView / Broker-style chart viewports ("ob" = Unified Candles + Order Book, "bo" = Big Orders tab)
+    const chartViews = {
+      ob:  { defaultBars: 55, visibleBars: 55, panBars: 0, yZoom: 1.0, yPanPts: 0, hoverX: -1, hoverY: -1, dragging: false },
+      dom: { defaultBars: 23, visibleBars: 23, panBars: 0, yZoom: 1.0, yPanPts: 0, hoverX: -1, hoverY: -1, dragging: false },
+      bo:  { defaultBars: 75, visibleBars: 75, panBars: 0, yZoom: 1.0, yPanPts: 0, hoverX: -1, hoverY: -1, dragging: false },
+    };
+
+    function isChartAuto(key) {
+      const v = chartViews[key];
+      return Math.abs(v.visibleBars - v.defaultBars) < 0.5 && Math.abs(v.panBars) < 0.3 && Math.abs(v.yZoom - 1.0) < 0.03 && Math.abs(v.yPanPts) < 0.2;
+    }
+
+    function resetChart(key) {
+      const v = chartViews[key];
+      if (!v) return;
+      v.visibleBars = v.defaultBars;
+      v.panBars = 0;
+      v.yZoom = 1.0;
+      v.yPanPts = 0;
+      if (latestState) renderAll(latestState);
+    }
+
+    function zoomChart(key, factor) {
+      const v = chartViews[key];
+      if (!v) return;
+      if (key === "dom") {
+        v.yZoom = Math.max(0.4, Math.min(3.5, v.yZoom * factor));
+      } else {
+        v.visibleBars = Math.max(12, Math.min(380, v.visibleBars * factor));
+        v.yZoom = Math.max(0.2, Math.min(8.0, v.yZoom * Math.pow(factor, 0.65)));
+      }
+      if (latestState) renderAll(latestState);
+    }
+
+    function chooseGridStep(span, pixelH) {
+      const raw = span / Math.max(4, pixelH / 38);
+      const nice = [1, 2, 5, 10, 15, 20, 25, 50, 100, 200, 250, 500, 1000];
+      for (const s of nice) {
+        if (s >= raw) return s;
+      }
+      return 1000;
+    }
+
+    const fmtPrice = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtInt = (n) => Math.round(Number(n || 0)).toLocaleString("en-IN");
+    const fmtLots = (n) => {
+      const v = Number(n || 0);
+      return Number.isInteger(v) ? v.toLocaleString("en-IN") : v.toLocaleString("en-IN", { maximumFractionDigits: 1 });
+    };
+
+    // 60 FPS Live Order-Flow Physics & Impulse State (gliding bars, trade flashes, pulled ghost shimmers)
+    const bookAnim = {
+      rows: new Map(),
+      ltp: 0,
+      mid: 0,
+      scaleMax: 0,
+      symbol: "",
+      bandSize: 0,
+      lastFrameTs: performance.now(),
+      lastStreamTs: 0,
+      lastOiSig: "",
+      lastOiRenderTs: 0,
+    };
+
+    function ingestState(next) {
+      if (!next) return;
+      bookAnim.lastStreamTs = Date.now();
+      const bs = Number(next.band_size || 5);
+      if (next.symbol !== bookAnim.symbol || Math.abs(bs - bookAnim.bandSize) > 1e-4) {
+        bookAnim.rows.clear();
+        bookAnim.ltp = Number(next.ltp || next.mid_price || 0);
+        bookAnim.mid = Number(next.mid_price || next.ltp || 0);
+        bookAnim.scaleMax = 0;
+        bookAnim.symbol = next.symbol || "";
+        bookAnim.bandSize = bs;
+        bookAnim.lastOiSig = "";
+      }
+
+      const rawRows = (next.book && next.book.rows) || [];
+      for (const r of rawRows) {
+        const key = Number(r.price).toFixed(2);
+        const rec = bookAnim.rows.get(key);
+        const bL = Number(r.buy_lots || 0);
+        const sL = Number(r.sell_lots || 0);
+        const pB = Number(r.pulled_buy || 0);
+        const pS = Number(r.pulled_sell || 0);
+        const bt = Number(r.bought_lots || 0);
+        const sd = Number(r.sold_lots || 0);
+
+        if (!rec) {
+          bookAnim.rows.set(key, {
+            dispBuy: bL, dispSell: sL, dispPullB: pB, dispPullS: pS,
+            rawBuy: bL, rawSell: sL, rawPullB: pB, rawPullS: pS, rawBought: bt, rawSold: sd,
+            flashBought: 0, flashSold: 0, flashPullB: 0, flashPullS: 0, pulseBuy: 0, pulseSell: 0,
+          });
+        } else {
+          if (bt > rec.rawBought) rec.flashBought = 1.0;
+          if (sd > rec.rawSold) rec.flashSold = 1.0;
+          if (pB > rec.rawPullB + 0.8) rec.flashPullB = 1.0;
+          if (pS > rec.rawPullS + 0.8) rec.flashPullS = 1.0;
+          if (Math.abs(bL - rec.rawBuy) >= 1) rec.pulseBuy = Math.max(rec.pulseBuy, 0.75);
+          if (Math.abs(sL - rec.rawSell) >= 1) rec.pulseSell = Math.max(rec.pulseSell, 0.75);
+          rec.rawBuy = bL;
+          rec.rawSell = sL;
+          rec.rawPullB = pB;
+          rec.rawPullS = pS;
+          rec.rawBought = bt;
+          rec.rawSold = sd;
+        }
+      }
+
+      if (next.serverless && !isServerlessMode) {
+        isServerlessMode = true;
+        if (liveEvtSource) {
+          try { liveEvtSource.close(); } catch (_e) {}
+          liveEvtSource = null;
+        }
+      }
+
+      latestState = next;
+      renderAll(latestState);
+    }
+
+    let isServerlessMode = false;
+    let fetchInFlight = false;
+    const clientPrefs = { symbol: "", source: "", band_size: "" };
+
+    async function fetchState() {
+      if (fetchInFlight) return;
+      fetchInFlight = true;
+      try {
+        let url = "/api/state";
+        if (isServerlessMode) {
+          const params = new URLSearchParams();
+          if (clientPrefs.symbol) params.set("symbol", clientPrefs.symbol);
+          if (clientPrefs.source) params.set("source", clientPrefs.source);
+          if (clientPrefs.band_size) params.set("band_size", clientPrefs.band_size);
+          const qs = params.toString();
+          if (qs) url += `?${qs}`;
+        }
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) return;
+        ingestState(await res.json());
+      } catch (err) {
+        document.getElementById("connDot").className = "status-dot dot-red";
+        document.getElementById("connLabel").textContent = "Server Offline";
+      } finally {
+        fetchInFlight = false;
+      }
+    }
+
+    async function setControl(payload) {
+      try {
+        if (payload.symbol) clientPrefs.symbol = String(payload.symbol);
+        if (payload.source) clientPrefs.source = String(payload.source);
+        if (payload.band_size) clientPrefs.band_size = String(payload.band_size);
+        if (payload.symbol && !payload.band_size) clientPrefs.band_size = "";
+
+        if (payload.symbol || payload.source) {
+          centeredOiOnce = false;
+          bookAnim.lastOiSig = "";
+          if (payload.symbol) {
+            resetChart("ob");
+            resetChart("bo");
+          }
+        }
+        const res = await fetch("/api/control", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          ingestState(await res.json());
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    const MOBILE_BOX_MAP = {
+      book:  { tab: "book", panelId: "bookPanel" },
+      chart: { tab: "book", panelId: "chartPanel" },
+      oi:    { tab: "book", panelId: "oiPanel" },
+      big:   { tab: "big",  panelId: "boListPanel" },
+      zones: { tab: "big",  panelId: "boChartPanel" },
+      log:   { tab: "big",  panelId: "boLogPanel" },
+    };
+    let activeMobileBox = "book";
+    window.__mobileBoxTabsReady = true;
+
+    function switchMobileBox(boxKey) {
+      const cfg = MOBILE_BOX_MAP[boxKey] || MOBILE_BOX_MAP.book;
+      activeMobileBox = MOBILE_BOX_MAP[boxKey] ? boxKey : "book";
+
+      document.querySelectorAll(".mob-tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-mob") === activeMobileBox);
+      });
+
+      Object.values(MOBILE_BOX_MAP).forEach(({ panelId }) => {
+        const el = document.getElementById(panelId);
+        if (el) el.classList.toggle("mobile-active-box", panelId === cfg.panelId);
+      });
+
+      activeTab = cfg.tab;
+      document.getElementById("btnTabBook").classList.toggle("active", activeTab === "book");
+      document.getElementById("btnTabBig").classList.toggle("active", activeTab === "big");
+      document.getElementById("tabOrderBook").classList.toggle("hidden-tab", activeTab !== "book");
+      document.getElementById("tabBigOrders").classList.toggle("hidden-tab", activeTab !== "big");
+
+      if (activeMobileBox === "oi") {
+        centeredOiOnce = false;
+        bookAnim.lastOiSig = "";
+      }
+      if (latestState) {
+        requestAnimationFrame(() => renderAll(latestState));
+      }
+    }
+
+    function switchTab(tab) {
+      activeTab = tab === "big" ? "big" : "book";
+      document.getElementById("btnTabBook").classList.toggle("active", activeTab === "book");
+      document.getElementById("btnTabBig").classList.toggle("active", activeTab === "big");
+      document.getElementById("tabOrderBook").classList.toggle("hidden-tab", activeTab !== "book");
+      document.getElementById("tabBigOrders").classList.toggle("hidden-tab", activeTab !== "big");
+      if (window.innerWidth <= 960) {
+        switchMobileBox(activeTab === "big" ? "big" : "book");
+        return;
+      }
+      if (latestState) renderAll(latestState);
+    }
+
+    function toggleScaleSync() {
+      syncPriceScale = !syncPriceScale;
+      const btn = document.getElementById("btnScaleSync");
+      btn.classList.toggle("active", syncPriceScale);
+      btn.textContent = syncPriceScale ? "Synced" : "Full Chart";
+      if (latestState) renderAll(latestState);
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      if (soundEnabled && !audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      const btn = document.getElementById("btnSound");
+      btn.classList.toggle("active", soundEnabled);
+      btn.textContent = soundEnabled ? "Beep: On" : "Beep: Off";
+    }
+
+    function maybeBeepForLargeWall(state) {
+      if (!soundEnabled || !audioCtx || !state || !state.book) return;
+      const now = Date.now();
+      if (now - lastBeepTime < 8000) return; // Max 1 beep every 8s
+      const mid = state.mid_price || 0;
+      const hit = (state.book.rows || []).some((r) =>
+        Math.abs(r.price - mid) <= ALERT_DISTANCE_POINTS &&
+        (r.buy_lots >= ALERT_LOTS_THRESHOLD || r.sell_lots >= ALERT_LOTS_THRESHOLD)
+      );
+      if (hit) {
+        lastBeepTime = now;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.14);
+      }
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      html.setAttribute("data-theme", next);
+      document.getElementById("btnTheme").textContent = next === "dark" ? "Light" : "Dark";
+      if (latestState) drawCandles(latestState, computeDisplayLadder(latestState));
+    }
+
+    function toggleDepthMode() {
+      if (!latestState) return;
+      const next = latestState.depth_mode === "full_d30" ? "full" : "full_d30";
+      setControl({ depth_mode: next });
+    }
+
+    /**
+     * Build a unified vertical price ladder so 1-minute candles on the left
+     * and Order Book rows on the right share the EXACT same vertical price scale!
+     */
+    function computeDisplayLadder(state) {
+      const bookRows = (state.book && state.book.rows) ? state.book.rows : [];
+      const bs = Number(state.band_size || 1);
+      const mid = Number(state.mid_price || 25000);
+
+      if (!syncPriceScale || bookRows.length === 0) {
+        return {
+          rows: bookRows,
+          highEdge: bookRows.length ? bookRows[0].price + bs * 0.5 : mid + 10,
+          lowEdge: bookRows.length ? bookRows[bookRows.length - 1].price - bs * 0.5 : mid - 10,
+        };
+      }
+
+      // Include recent candles if within a reasonable visual span (<= 42 bands) so both fit 1:1
+      const rowMap = new Map();
+      let maxP = -Infinity;
+      let minP = Infinity;
+      for (const r of bookRows) {
+        rowMap.set(r.price.toFixed(2), r);
+        if (r.price > maxP) maxP = r.price;
+        if (r.price < minP) minP = r.price;
+      }
+
+      const allCandles = state.candles || [];
+      const latestTs = allCandles.length ? allCandles[allCandles.length - 1].time : 0;
+      // Only include same-session recent candles near mid_price so overnight gap-opens don't stretch the ladder
+      const maxBandDrift = bs * 22;
+      const recentCandles = allCandles.slice(-30).filter((c) =>
+        (latestTs - c.time) <= 3600 &&
+        Math.abs(c.close - mid) <= maxBandDrift
+      );
+      let cHigh = maxP;
+      let cLow = minP;
+      for (const c of recentCandles) {
+        if (c.high > cHigh) cHigh = c.high;
+        if (c.low < cLow) cLow = c.low;
+      }
+
+      const snappedHigh = Math.ceil(cHigh / bs) * bs;
+      const snappedLow = Math.floor(cLow / bs) * bs;
+      const targetRows = 41; // Exact ~41-42 row ladder format matching image-1
+      const centerSnap = Math.round(mid / bs) * bs;
+      const half = Math.floor(targetRows / 2);
+
+      let topPrice = Math.max(maxP, snappedHigh, centerSnap + half * bs);
+      let botPrice = Math.min(minP, snappedLow, centerSnap - half * bs);
+
+      if ((topPrice - botPrice) / bs + 1 > 42) {
+        topPrice = centerSnap + half * bs;
+        botPrice = topPrice - 41 * bs;
+      }
+
+      const unifiedRows = [];
+      const steps = Math.min(48, Math.max(1, Math.round((topPrice - botPrice) / bs) + 1));
+      for (let i = 0; i < steps; i++) {
+        const p = Number((topPrice - i * bs).toFixed(2));
+        const existing = rowMap.get(p.toFixed(2));
+        unifiedRows.push(existing || {
+          price: p,
+          buy_lots: 0,
+          sell_lots: 0,
+          buy_rank: 0,
+          sell_rank: 0,
+          buy_highlight: false,
+          sell_highlight: false,
+        });
+      }
+
+      const actualTop = unifiedRows[0].price;
+      const actualBot = unifiedRows[unifiedRows.length - 1].price;
+      return {
+        rows: unifiedRows,
+        highEdge: actualTop + bs * 0.5,
+        lowEdge: actualBot - bs * 0.5,
+      };
+    }
+
+    function renderAll(state) {
+      // 1. Header & Pills
+      document.getElementById("contractName").textContent = state.contract_name || state.symbol;
+      document.getElementById("ltpDisplay").textContent = fmtPrice(state.ltp);
+      document.getElementById("midDisplay").textContent = fmtPrice(state.mid_price);
+      document.getElementById("spreadDisplay").textContent = fmtPrice(state.spread);
+      document.getElementById("lotDisplay").textContent = state.lot_size;
+      document.getElementById("levelsDisplay").textContent = `${state.feed_levels} lvls`;
+      document.getElementById("clockPill").textContent = state.server_time_ist;
+
+      const chgEl = document.getElementById("chgDisplay");
+      const sign = state.change >= 0 ? "+" : "";
+      chgEl.textContent = `${sign}${fmtPrice(state.change)} (${sign}${state.change_pct.toFixed(2)}%)`;
+      chgEl.className = `chg-pill ${state.change >= 0 ? "chg-up" : "chg-dn"}`;
+
+      // Connection indicator
+      const dot = document.getElementById("connDot");
+      const lbl = document.getElementById("connLabel");
+      if (state.source === "demo") {
+        dot.className = "status-dot dot-green";
+        lbl.textContent = "Demo Mode";
+      } else if (state.connection_status === "live_connected") {
+        dot.className = state.market_open ? "status-dot dot-green" : "status-dot dot-amber";
+        lbl.textContent = state.market_open ? "Upstox Live" : "Upstox (Mkt Closed)";
+      } else if (state.connection_status === "connecting" || state.connection_status === "reconnecting") {
+        dot.className = "status-dot dot-amber";
+        lbl.textContent = state.connection_status === "reconnecting" ? "Reconnecting..." : "Connecting...";
+      } else {
+        dot.className = "status-dot dot-red";
+        lbl.textContent = state.token_expired ? "Token Needed" : "Upstox Error";
+      }
+
+      // Active control highlights
+      document.getElementById("btnSourceDemo").classList.toggle("active", state.source === "demo");
+      document.getElementById("btnSourceUpstox").classList.toggle("active", state.source === "upstox");
+      document.getElementById("btnSymNifty").classList.toggle("active", state.symbol === "NIFTY");
+      document.getElementById("btnSymBank").classList.toggle("active", state.symbol === "BANKNIFTY");
+      document.getElementById("btnSymSensex").classList.toggle("active", state.symbol === "SENSEX");
+      document.getElementById("btnBand1").classList.toggle("active", Number(state.band_size) === 1);
+      document.getElementById("btnBand2").classList.toggle("active", Number(state.band_size) === 2);
+      document.getElementById("btnBand5").classList.toggle("active", Number(state.band_size) === 5);
+      document.getElementById("btnBand10").classList.toggle("active", Number(state.band_size) === 10);
+
+      // Banner for Upstox status / token guidance
+      const banner = document.getElementById("statusBanner");
+      const depthBtn = document.getElementById("btnDepthMode");
+      if (state.source === "upstox") {
+        depthBtn.style.display = "inline-block";
+        depthBtn.textContent = state.depth_mode === "full_d30" ? "Mode: 30-Lvl (Plus)" : "Mode: 5-Lvl (Free)";
+        const isWarn = state.connection_status !== "live_connected" || !state.market_open;
+        banner.classList.toggle("visible", isWarn);
+        banner.classList.toggle("error", Boolean(state.token_expired));
+        document.getElementById("bannerText").textContent = state.status_message;
+      } else {
+        banner.classList.remove("visible");
+        depthBtn.style.display = "none";
+      }
+
+      if (state.symbol && state.symbol !== lastChartSymbol) {
+        lastChartSymbol = state.symbol;
+        chartViews.ob.yPanPts = 0;
+        chartViews.bo.yPanPts = 0;
+      }
+
+      // Update Big Orders tab count badge live even when viewing Order Book tab
+      const boCount = ((state.big_orders && state.big_orders.items) || []).length;
+      document.getElementById("btnTabBig").textContent = boCount > 0 ? `Big Orders (${boCount})` : "Big Orders";
+      const mNavBadge = document.getElementById("mNavBigBadge");
+      if (mNavBadge) {
+        mNavBadge.textContent = String(boCount);
+        mNavBadge.style.display = boCount > 0 ? "inline-block" : "none";
+      }
+
+      if (activeTab === "book") {
+        // 2. Unified Price Ladder + Candles
+        const displayLadder = computeDisplayLadder(state);
+        renderOrderBook(state, displayLadder);
+        drawCandles(state, displayLadder);
+
+        // 3. Option Open Interest (rebuild DOM only when OI updates or every ~1.2s)
+        const oc = state.option_chain || {};
+        const oiSig = `${state.symbol}_${(oc.rows || []).length}_${(oc.summary && oc.summary.total_ce_lots) || 0}_${(oc.summary && oc.summary.total_pe_lots) || 0}`;
+        const nowMs = Date.now();
+        if (oiSig !== bookAnim.lastOiSig || (nowMs - bookAnim.lastOiRenderTs) > 1200) {
+          bookAnim.lastOiSig = oiSig;
+          bookAnim.lastOiRenderTs = nowMs;
+          renderOptionChain(state);
+        } else if (oc.refresh_seconds) {
+          const rem = Math.max(0, (oc.refresh_seconds || 60) - (oc.age_seconds || 0));
+          const metaEl = document.getElementById("oiRefreshMeta");
+          if (metaEl) metaEl.textContent = `Next refresh in ${rem}s`;
+        }
+      } else {
+        // Tab 2: Big Orders Right Now + Resting Wall Zones + Strike Confluence
+        renderBigOrders(state);
+        drawBigOrderZones(state);
+      }
+
+      // 4. Optional sound alert
+      maybeBeepForLargeWall(state);
+    }
+
+    // ========================================================================
+    // BOX 2 (SEPARATE): 60 FPS ANIMATED GIF-STYLE ORDER BOOK
+    // ========================================================================
+    function renderOrderBook(state, _displayLadder) {
+      const bs = Math.max(0.5, Number(state.band_size || 5));
+      const ptsWord = bs === 1 ? "1 point" : `${bs} points`;
+
+      document.getElementById("flowTitle").textContent =
+        `Order book (lots waiting, per ${ptsWord})`;
+
+      const secInto = Number(state.candle_sec_into_min ?? (new Date().getSeconds()));
+      document.getElementById("formingCandleLbl").textContent =
+        `forming candle · ${secInto}s`;
+      const bfEl = document.getElementById("bookFormingLbl");
+      if (bfEl) bfEl.textContent = `forming candle · ${secInto}s`;
+
+      drawOrderBookCanvas(state, 0);
+    }
+
+    function stepOrderBookPhysics(state, dt) {
+      if (!state) return;
+      const clampedDt = Math.min(0.08, Math.max(0.0, dt));
+      if (clampedDt <= 0) return;
+
+      const targetLtp = Number(state.ltp || state.mid_price || 25000);
+      const targetMid = Number(state.mid_price || targetLtp);
+      if (!bookAnim.ltp) bookAnim.ltp = targetLtp;
+      if (!bookAnim.mid) bookAnim.mid = targetMid;
+
+      const kFast = 1 - Math.exp(-clampedDt * 15.0);
+      const kPull = 1 - Math.exp(-clampedDt * 12.0);
+      bookAnim.ltp += (targetLtp - bookAnim.ltp) * kFast;
+      bookAnim.mid += (targetMid - bookAnim.mid) * (1 - Math.exp(-clampedDt * 9.0));
+
+      const fDecay = Math.exp(-clampedDt * 2.8);
+      const pDecay = Math.exp(-clampedDt * 2.2);
+
+      for (const rec of bookAnim.rows.values()) {
+        rec.dispBuy += (rec.rawBuy - rec.dispBuy) * kFast;
+        rec.dispSell += (rec.rawSell - rec.dispSell) * kFast;
+        rec.dispPullB += (rec.rawPullB - rec.dispPullB) * kPull;
+        rec.dispPullS += (rec.rawPullS - rec.dispPullS) * kPull;
+        rec.flashBought = rec.flashBought * fDecay < 0.02 ? 0 : rec.flashBought * fDecay;
+        rec.flashSold = rec.flashSold * fDecay < 0.02 ? 0 : rec.flashSold * fDecay;
+        rec.flashPullB = rec.flashPullB * pDecay < 0.02 ? 0 : rec.flashPullB * pDecay;
+        rec.flashPullS = rec.flashPullS * pDecay < 0.02 ? 0 : rec.flashPullS * pDecay;
+        rec.pulseBuy = rec.pulseBuy * fDecay < 0.02 ? 0 : rec.pulseBuy * fDecay;
+        rec.pulseSell = rec.pulseSell * fDecay < 0.02 ? 0 : rec.pulseSell * fDecay;
+      }
+    }
+
+    function drawOrderBookCanvas(state, dt = 0) {
+      const canvas = document.getElementById("bookCanvas");
+      if (!canvas || !canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const isLight = document.documentElement.getAttribute("data-theme") === "light";
+      const view = chartViews.dom;
+      const autoBtn = document.getElementById("btnDomAuto");
+      if (autoBtn) autoBtn.classList.toggle("active", isChartAuto("dom"));
+
+      const bs = Math.max(0.5, Number(state.band_size || 5));
+      const rawMid = Number(state.mid_price || state.ltp || 25000);
+      const rawLtp = Number(state.ltp || rawMid);
+      const animLtp = bookAnim.ltp || rawLtp;
+      const centerSnap = Math.round(rawMid / bs) * bs;
+
+      // Exact ~22-row vertical spacing matching GIF (zoomable smoothly via wheel or dragging price spine)
+      const plotH = H;
+      const baseSpan = 22 * bs;
+      const span = Math.max(8 * bs, Math.min(70 * bs, baseSpan * view.yZoom));
+      const centerP = centerSnap + view.yPanPts;
+      const highP = centerP + span / 2;
+      const lowP = centerP - span / 2;
+      const yOf = (p) => ((highP - p) / span) * plotH;
+
+      // Exact GIF column proportions (responsive for both Desktop & Android Portrait 360–430px):
+      const isNarrow = W < 460;
+      const priceX = Math.floor(W * (isNarrow ? 0.285 : 0.335));
+      const buyAnchorX = priceX - (isNarrow ? 24 : 28);
+      const sellAnchorX = priceX + (isNarrow ? 29 : 34);
+      const maxBarW = Math.max(isNarrow ? 28 : 44, Math.floor(W * (isNarrow ? 0.108 : 0.145)));
+      const buyDotX = isNarrow ? 9 : Math.max(15, buyAnchorX - maxBarW - 36);
+      const calloutX = isNarrow
+        ? (sellAnchorX + maxBarW + 25)
+        : Math.min(Math.max(sellAnchorX + maxBarW + 38, W - 185), sellAnchorX + maxBarW + 44);
+      const sellDotX = calloutX - (isNarrow ? 10 : 15);
+
+      if (view.hoverX >= priceX - 28 && view.hoverX <= priceX + 34) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.05)";
+        ctx.fillRect(priceX - 28, 0, 62, plotH);
+      }
+
+      const rawRows = (state.book && state.book.rows) || [];
+      const rowMap = new Map();
+      for (const r of rawRows) {
+        rowMap.set(Number(r.price).toFixed(2), r);
+      }
+
+      const rawRowStepPx = (bs / span) * plotH;
+      const stride = rawRowStepPx < 14 ? Math.ceil(14 / rawRowStepPx) : 1;
+      const dispStep = bs * stride;
+
+      const topBand = Math.floor(highP / dispStep) * dispStep;
+      const botBand = Math.ceil(lowP / dispStep) * dispStep;
+      const activeBand = Math.round(rawLtp / dispStep) * dispStep;
+
+      const visBands = [];
+      let maxWait = 0;
+      let maxCombined = 0;
+
+      for (let p = topBand; p >= botBand - 1e-6; p = Math.round((p - dispStep) * 100) / 100) {
+        let buyL = 0, sellL = 0, pullB = 0, pullS = 0, boughtL = 0, soldL = 0, bigB = false, bigS = false;
+        let dBuy = 0, dSell = 0, dPullB = 0, dPullS = 0;
+        let flBt = 0, flSd = 0, flPB = 0, flPS = 0, plB = 0, plS = 0;
+
+        for (let sub = 0; sub < stride; sub++) {
+          const sp = (p - sub * bs).toFixed(2);
+          const hit = rowMap.get(sp);
+          const anim = bookAnim.rows.get(sp);
+          if (hit) {
+            buyL += hit.buy_lots || 0;
+            sellL += hit.sell_lots || 0;
+            pullB += hit.pulled_buy || 0;
+            pullS += hit.pulled_sell || 0;
+            boughtL += hit.bought_lots || 0;
+            soldL += hit.sold_lots || 0;
+            if (hit.big_buyer) bigB = true;
+            if (hit.big_seller) bigS = true;
+          }
+          if (anim) {
+            dBuy += anim.dispBuy;
+            dSell += anim.dispSell;
+            dPullB += anim.dispPullB;
+            dPullS += anim.dispPullS;
+            flBt = Math.max(flBt, anim.flashBought);
+            flSd = Math.max(flSd, anim.flashSold);
+            flPB = Math.max(flPB, anim.flashPullB);
+            flPS = Math.max(flPS, anim.flashPullS);
+            plB = Math.max(plB, anim.pulseBuy);
+            plS = Math.max(plS, anim.pulseSell);
+          } else if (hit) {
+            dBuy += hit.buy_lots || 0;
+            dSell += hit.sell_lots || 0;
+            dPullB += hit.pulled_buy || 0;
+            dPullS += hit.pulled_sell || 0;
+          }
+        }
+
+        maxWait = Math.max(maxWait, dBuy, dSell);
+        maxCombined = Math.max(maxCombined, dBuy + Math.min(dPullB, Math.max(40, dBuy * 3.5)), dSell + Math.min(dPullS, Math.max(40, dSell * 3.5)));
+
+        visBands.push({
+          price: p,
+          buy_lots: Math.round(buyL),
+          sell_lots: Math.round(sellL),
+          disp_buy: Math.max(0, dBuy),
+          disp_sell: Math.max(0, dSell),
+          disp_pull_b: Math.max(0, dPullB),
+          disp_pull_s: Math.max(0, dPullS),
+          pulled_buy: Math.round(pullB),
+          pulled_sell: Math.round(pullS),
+          pulled_total: Math.round(pullB + pullS),
+          bought_lots: Math.round(boughtL),
+          sold_lots: Math.round(soldL),
+          big_buyer: bigB,
+          big_seller: bigS,
+          flBt, flSd, flPB, flPS, plB, plS,
+        });
+      }
+
+      // ADAPTIVE DYNAMIC LINEAR SCALE:
+      // Works seamlessly whether Upstox Live has 6–45 lots (5-lvl) OR 1,000+ lot institutional walls (30-lvl / Demo)!
+      const targetScale = Math.max(10, maxWait * 1.08, Math.min(maxCombined * 0.92, Math.max(45, maxWait * 2.2)));
+      if (!bookAnim.scaleMax || bookAnim.scaleMax < 1) {
+        bookAnim.scaleMax = targetScale;
+      } else if (dt > 0) {
+        const sRate = 1 - Math.exp(-Math.min(0.08, dt) * 5.0);
+        bookAnim.scaleMax += (targetScale - bookAnim.scaleMax) * sRate;
+      }
+      const maxScaleLots = Math.max(8, bookAnim.scaleMax);
+
+      const widthOfLots = (lots) => {
+        if (lots <= 0.08) return 0;
+        return Math.min(maxBarW, Math.max(1.6, (lots / maxScaleLots) * maxBarW));
+      };
+
+      const rowStepPx = (dispStep / span) * plotH;
+      const barH = Math.max(8, Math.min(20, Math.round(rowStepPx * 0.82)));
+      const nowSec = performance.now() * 0.001;
+      const pullDotMin = (state.source === "upstox" && (state.feed_levels || 5) <= 5) ? 4 : 10;
+
+      const drawGlowDot = (cx, cy, pulledAmt, flashAmt) => {
+        const breathe = 1.0 + 0.08 * Math.sin(nowSec * 5.2 + cy * 0.1);
+        const rad = Math.min(7.2, (2.2 + Math.sqrt(Math.max(1, pulledAmt)) * 0.24) * breathe + flashAmt * 1.8);
+        // Expanding halo ring when a fresh pull fires
+        if (flashAmt > 0.05) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad + 2.5 + (1 - flashAmt) * 6.0, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(245, 178, 72, ${(flashAmt * 0.55).toFixed(3)})`;
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad + 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(215, 150, 58, ${(0.20 + flashAmt * 0.25).toFixed(3)})`;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(224, 160, 64, ${(0.74 + flashAmt * 0.24).toFixed(3)})`;
+        ctx.fill();
+      };
+
+      for (const r of visBands) {
+        const y = yOf(r.price);
+        if (y < 10 || y > plotH - 10) continue;
+
+        const isActive = Math.abs(r.price - activeBand) < 1e-4;
+        const pStr = Number.isInteger(r.price) ? r.price.toLocaleString("en-IN") : r.price.toFixed(1);
+
+        // Subtle execution flash highlight across the active row when trades hit
+        const tradeGlow = Math.max(r.flBt, r.flSd);
+        if (tradeGlow > 0.04) {
+          ctx.fillStyle = r.flBt >= r.flSd
+            ? `rgba(93, 196, 107, ${(tradeGlow * 0.11).toFixed(3)})`
+            : `rgba(229, 109, 86, ${(tradeGlow * 0.11).toFixed(3)})`;
+          ctx.fillRect(buyDotX - 8, y - barH * 0.55, (W - buyDotX), barH * 1.1);
+        }
+
+        // 1. Center Price Spine + Bold White Active Row
+        ctx.textAlign = "center";
+        if (isActive) {
+          ctx.fillStyle = isLight ? "#0f172a" : "#ffffff";
+          ctx.font = "bold 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+          ctx.fillText(pStr, priceX - 2, y + 4);
+        } else {
+          ctx.fillStyle = isLight ? "#475569" : "#9aa2ac";
+          ctx.font = "11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+          ctx.fillText(pStr, priceX - 2, y + 4);
+        }
+
+        // Delicate baseline tick `|` ONLY on sides that have resting/pulled lots
+        ctx.strokeStyle = isLight ? "rgba(100,116,139,0.45)" : "rgba(148,163,184,0.38)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        if (r.disp_buy > 0.2 || r.disp_pull_b > 0.4) {
+          ctx.moveTo(buyAnchorX, y - barH * 0.5);
+          ctx.lineTo(buyAnchorX, y + barH * 0.5);
+        }
+        if (r.disp_sell > 0.2 || r.disp_pull_s > 0.4) {
+          ctx.moveTo(sellAnchorX, y - barH * 0.5);
+          ctx.lineTo(sellAnchorX, y + barH * 0.5);
+        }
+        ctx.stroke();
+
+        // 2. BUY SIDE (Left): Animated Warm Ochre Pulled Ghost + Gliding Green Waiting Bar + Flash + Glowing Dot
+        const wBuy = widthOfLots(r.disp_buy);
+        const wBuyGhost = r.disp_pull_b > 0.3 ? widthOfLots(r.disp_buy + Math.min(r.disp_pull_b, maxScaleLots * 0.58)) : 0;
+
+        if (wBuyGhost > wBuy + 0.5) {
+          const gAlpha = 0.54 + r.flPB * 0.32;
+          ctx.fillStyle = `rgba(${Math.round(198 + r.flPB * 44)}, ${Math.round(132 + r.flPB * 42)}, 52, ${gAlpha.toFixed(3)})`;
+          ctx.fillRect(buyAnchorX - wBuyGhost, y - barH / 2, wBuyGhost - wBuy, barH);
+        }
+        if (wBuy > 0) {
+          ctx.fillStyle = r.big_buyer ? "#63ca71" : "#56b864";
+          ctx.fillRect(buyAnchorX - wBuy, y - barH / 2, wBuy, barH);
+          if (r.flSd > 0.05 || r.plB > 0.05) {
+            const hl = Math.max(r.flSd, r.plB * 0.65);
+            ctx.fillStyle = `rgba(167, 243, 208, ${(hl * 0.55).toFixed(3)})`;
+            ctx.fillRect(buyAnchorX - wBuy, y - barH / 2, Math.min(wBuy, 3.5), barH);
+          }
+        }
+        if (r.buy_lots > 0) {
+          const leftBarEdge = buyAnchorX - Math.max(wBuy, wBuyGhost);
+          ctx.textAlign = "right";
+          ctx.fillStyle = r.big_buyer ? (isLight ? "#0f172a" : "#e6edf3") : (isLight ? "#475569" : "#b1bac4");
+          ctx.font = r.big_buyer
+            ? "bold 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            : "11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+          ctx.fillText(fmtInt(r.buy_lots), leftBarEdge - 5, y + 4);
+        }
+        if (r.pulled_buy >= pullDotMin) {
+          drawGlowDot(buyDotX, y, r.pulled_buy, r.flPB);
+        }
+
+        // 3. SELL SIDE (Right): Animated Warm Ochre Pulled Ghost + Gliding Coral Waiting Bar + Flash + Glowing Dot
+        const wSell = widthOfLots(r.disp_sell);
+        const wSellGhost = r.disp_pull_s > 0.3 ? widthOfLots(r.disp_sell + Math.min(r.disp_pull_s, maxScaleLots * 0.58)) : 0;
+
+        if (wSellGhost > wSell + 0.5) {
+          const gAlpha = 0.54 + r.flPS * 0.32;
+          ctx.fillStyle = `rgba(${Math.round(198 + r.flPS * 44)}, ${Math.round(132 + r.flPS * 42)}, 52, ${gAlpha.toFixed(3)})`;
+          ctx.fillRect(sellAnchorX + wSell, y - barH / 2, wSellGhost - wSell, barH);
+        }
+        if (wSell > 0) {
+          ctx.fillStyle = r.big_seller ? "#e36f52" : "#cf6d4d";
+          ctx.fillRect(sellAnchorX, y - barH / 2, wSell, barH);
+          if (r.flBt > 0.05 || r.plS > 0.05) {
+            const hl = Math.max(r.flBt, r.plS * 0.65);
+            ctx.fillStyle = `rgba(254, 202, 202, ${(hl * 0.55).toFixed(3)})`;
+            ctx.fillRect(sellAnchorX + Math.max(0, wSell - 3.5), y - barH / 2, Math.min(wSell, 3.5), barH);
+          }
+        }
+        if (r.sell_lots > 0) {
+          const rightBarEdge = sellAnchorX + Math.max(wSell, wSellGhost);
+          ctx.textAlign = "left";
+          ctx.fillStyle = r.big_seller ? (isLight ? "#0f172a" : "#e6edf3") : (isLight ? "#475569" : "#b1bac4");
+          ctx.font = r.big_seller
+            ? "bold 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            : "11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+          ctx.fillText(fmtInt(r.sell_lots), rightBarEdge + 5, y + 4);
+        }
+        if (r.pulled_sell >= pullDotMin) {
+          drawGlowDot(sellDotX, y, r.pulled_sell, r.flPS);
+        }
+
+        // 4. RIGHT CALLOUTS ("Big Sellers", "Big Buyers", "12 sold", "19 bought", "26 pulled")
+        ctx.textAlign = "left";
+        let tx = calloutX;
+        const cFs = isNarrow ? "10px" : "11px";
+        const cGap = isNarrow ? 5 : 7;
+        if (r.big_buyer && (!r.big_seller || r.buy_lots >= r.sell_lots) && tx < W - 40) {
+          ctx.font = `bold ${cFs} -apple-system, BlinkMacSystemFont, sans-serif`;
+          ctx.fillStyle = "#5dc46b";
+          ctx.fillText("Big Buyers", tx, y + 4);
+          tx += ctx.measureText("Big Buyers").width + cGap;
+        } else if (r.big_seller && tx < W - 40) {
+          ctx.font = `bold ${cFs} -apple-system, BlinkMacSystemFont, sans-serif`;
+          ctx.fillStyle = "#e56d56";
+          ctx.fillText("Big Sellers", tx, y + 4);
+          tx += ctx.measureText("Big Sellers").width + cGap;
+        }
+
+        if (r.sold_lots >= 3 && r.sold_lots >= r.bought_lots && tx < W - 34) {
+          const sTxt = `${fmtInt(r.sold_lots)} sold`;
+          ctx.font = r.flSd > 0.2 ? `bold ${cFs} -apple-system, BlinkMacSystemFont, sans-serif` : `600 ${cFs} -apple-system, BlinkMacSystemFont, sans-serif`;
+          ctx.fillStyle = r.flSd > 0.2 ? "#ff8b73" : "#d96d55";
+          ctx.fillText(sTxt, tx, y + 4);
+          tx += ctx.measureText(sTxt).width + cGap;
+        } else if (r.bought_lots >= 3 && tx < W - 34) {
+          const bTxt = `${fmtInt(r.bought_lots)} bought`;
+          ctx.font = r.flBt > 0.2 ? `bold ${cFs} -apple-system, BlinkMacSystemFont, sans-serif` : `600 ${cFs} -apple-system, BlinkMacSystemFont, sans-serif`;
+          ctx.fillStyle = r.flBt > 0.2 ? "#7cf08b" : "#5dc46b";
+          ctx.fillText(bTxt, tx, y + 4);
+          tx += ctx.measureText(bTxt).width + cGap;
+        }
+
+        if (r.pulled_total >= 5 && tx < W - 32) {
+          const pTxt = `${fmtInt(r.pulled_total)} pulled`;
+          const pFlash = Math.max(r.flPB, r.flPS);
+          if (r.pulled_total >= 20 || pFlash > 0.25) {
+            ctx.font = `bold ${cFs} -apple-system, BlinkMacSystemFont, sans-serif`;
+            ctx.fillStyle = pFlash > 0.25 ? "#fbbf24" : "#dfa03b";
+          } else {
+            ctx.font = `500 ${isNarrow ? "9.5px" : "10.5px"} -apple-system, BlinkMacSystemFont, sans-serif`;
+            ctx.fillStyle = "#6e7681";
+          }
+          ctx.fillText(pTxt, tx, y + 4);
+        }
+      }
+
+      // Smoothly gliding bold white active `◀` pointer tracking animated LTP!
+      const pointerSnap = Math.round(animLtp / dispStep) * dispStep;
+      const pointerBlendP = pointerSnap + Math.max(-dispStep * 0.35, Math.min(dispStep * 0.35, (animLtp - pointerSnap) * 0.45));
+      const py = yOf(pointerBlendP);
+      if (py >= 10 && py <= plotH - 10) {
+        ctx.fillStyle = isLight ? "#0f172a" : "#ffffff";
+        ctx.beginPath();
+        ctx.moveTo(priceX + 21, py);
+        ctx.lineTo(priceX + 28.5, py - 5);
+        ctx.lineTo(priceX + 28.5, py + 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.textAlign = "left";
+
+      canvas._geom = {
+        key: "dom",
+        plotLeft: 0,
+        plotRight: W,
+        plotTop: 0,
+        plotBottom: plotH,
+        plotW: W,
+        plotH,
+        slotW: 10,
+        span,
+        priceAxisSide: "spine",
+        spineLeft: priceX - 28,
+        spineRight: priceX + 32,
+        timeAxisTop: plotH + 100,
+      };
+    }
+
+    // ========================================================================
+    // BOX 1 (SEPARATE): BROKER-STYLE 1-MINUTE CANDLE CHART
+    // ========================================================================
+    function drawCandles(state, _displayLadder) {
+      const canvas = document.getElementById("candleCanvas");
+      if (!canvas || !canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const isLight = document.documentElement.getAttribute("data-theme") === "light";
+      const styles = getComputedStyle(document.documentElement);
+      const borderCol = styles.getPropertyValue("--border-subtle").trim() || "#161e2b";
+      const mutedCol = styles.getPropertyValue("--text-muted").trim() || "#64748b";
+
+      const view = chartViews.ob;
+      const autoBtn = document.getElementById("btnObAuto");
+      if (autoBtn) autoBtn.classList.toggle("active", isChartAuto("ob"));
+
+      const allCandles = state.candles || [];
+      document.getElementById("candleCountLabel").textContent = `${allCandles.length} × 1-min candles`;
+
+      const bs = Math.max(0.5, Number(state.band_size || 5));
+      const mid = Number(state.mid_price || state.ltp || 25000);
+      const ltp = Number(state.ltp || mid);
+
+      // Broker layout: Plot on left/center, interactive Price Axis on RIGHT (54px), Time Axis at BOTTOM (22px)
+      const leftPad = 8;
+      const rightAxisW = 54;
+      const bottomAxisH = 22;
+      const plotRight = W - rightAxisW;
+      const plotW = Math.max(40, plotRight - leftPad);
+      const plotH = Math.max(60, H - bottomAxisH);
+
+      const bars = Math.max(12, Math.min(380, view.visibleBars));
+      const maxPan = Math.max(0, allCandles.length - 4);
+      view.panBars = Math.max(-bars * 0.45, Math.min(maxPan, view.panBars));
+
+      const rightPadBars = view.panBars === 0 ? 4 : 0;
+      const rightEdgeBar = Math.max(0, allCandles.length - 1) + rightPadBars - view.panBars;
+      const leftEdgeBar = rightEdgeBar - bars;
+      const slotW = plotW / bars;
+      const visStart = Math.max(0, Math.floor(leftEdgeBar));
+      const visEnd = Math.min(Math.max(0, allCandles.length - 1), Math.ceil(rightEdgeBar));
+      const visCandles = allCandles.slice(visStart, visEnd + 1);
+
+      let highP, lowP;
+      if (syncPriceScale && isChartAuto("ob")) {
+        // Synced with Box 2 Order Book's 23-band window until user manually zooms/drags chart
+        const centerSnap = Math.round(mid / bs) * bs;
+        const syncSpan = 23 * bs;
+        highP = centerSnap + syncSpan / 2;
+        lowP = centerSnap - syncSpan / 2;
+      } else {
+        let rawHi = mid + 20, rawLo = mid - 20;
+        if (visCandles.length) {
+          rawHi = Math.max(...visCandles.map((c) => c.high), mid + 8);
+          rawLo = Math.min(...visCandles.map((c) => c.low), mid - 8);
+        }
+        const minAutoSpan = state.symbol === "SENSEX" ? 340 : (state.symbol === "BANKNIFTY" ? 240 : 115);
+        const baseSpan = Math.max(minAutoSpan, (rawHi - rawLo) * 1.24);
+        const sNow = Math.max(8, baseSpan * view.yZoom);
+        const centerP = ((rawHi + rawLo) / 2) + view.yPanPts;
+        highP = centerP + sNow / 2;
+        lowP = centerP - sNow / 2;
+      }
+
+      const span = Math.max(2, highP - lowP);
+      const yOf = (p) => ((highP - p) / span) * plotH;
+
+      document.getElementById("scaleRangeLabel").textContent =
+        `${Math.round(bars)} bars · ${Math.round(lowP).toLocaleString("en-IN")}–${Math.round(highP).toLocaleString("en-IN")}`;
+
+      // Interactive right price axis & bottom time axis hover highlights
+      if (view.hoverX >= plotRight) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.07)";
+        ctx.fillRect(plotRight, 0, rightAxisW, plotH);
+      }
+      if (view.hoverY >= plotH) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.07)";
+        ctx.fillRect(0, plotH, plotRight, bottomAxisH);
+      }
+
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plotRight, 0);
+      ctx.lineTo(plotRight, H);
+      ctx.moveTo(0, plotH);
+      ctx.lineTo(W, plotH);
+      ctx.stroke();
+
+      // Subtle horizontal grid + Right Price Scale labels
+      const step = chooseGridStep(span, plotH);
+      const firstGrid = Math.ceil(lowP / step) * step;
+      ctx.strokeStyle = isLight ? "rgba(148,163,184,0.22)" : "rgba(148,163,184,0.09)";
+      ctx.lineWidth = 0.6;
+      ctx.fillStyle = mutedCol;
+      ctx.font = "10px -apple-system, BlinkMacSystemFont, sans-serif";
+      for (let gp = firstGrid; gp <= highP; gp += step) {
+        const y = yOf(gp);
+        if (y < 8 || y > plotH - 8) continue;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(plotRight, y);
+        ctx.stroke();
+        ctx.fillText(gp.toLocaleString("en-IN"), plotRight + 5, y + 3);
+      }
+
+      // Candles clipped cleanly to plot box
+      if (allCandles.length) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(leftPad, 0, plotW, plotH);
+        ctx.clip();
+
+        const bodyW = Math.max(2, Math.min(11, slotW * 0.65));
+        for (let i = visStart; i <= visEnd; i++) {
+          const c = allCandles[i];
+          const cx = leftPad + (i - leftEdgeBar + 0.5) * slotW;
+          if (cx < leftPad - slotW || cx > plotRight + slotW) continue;
+
+          const isForming = (i === allCandles.length - 1);
+          const liveClose = isForming && bookAnim.mid ? bookAnim.mid : c.close;
+          const liveHigh = isForming ? Math.max(c.high, liveClose) : c.high;
+          const liveLow = isForming ? Math.min(c.low, liveClose) : c.low;
+
+          const yO = yOf(c.open);
+          const yC = yOf(liveClose);
+          const yH = yOf(liveHigh);
+          const yL = yOf(liveLow);
+          const isUp = liveClose >= c.open;
+          const col = isUp ? "#58c977" : "#df6b53";
+
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(cx, yH);
+          ctx.lineTo(cx, yL);
+          ctx.stroke();
+
+          const topY = Math.min(yO, yC);
+          const bh = Math.max(1.8, Math.abs(yC - yO));
+          ctx.fillStyle = col;
+          ctx.fillRect(cx - bodyW / 2, topY, bodyW, bh);
+
+          if (isForming) {
+            ctx.strokeStyle = "#eab308";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(cx - bodyW / 2 - 0.5, topY - 0.5, bodyW + 1, bh + 1);
+            // Live breathing pulse dot on the forming candle close
+            const pulseR = 2.0 + 0.9 * (0.5 + 0.5 * Math.sin(performance.now() * 0.006));
+            ctx.beginPath();
+            ctx.arc(cx, yC, pulseR + 2.2, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(234, 179, 8, 0.22)";
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(cx, yC, 1.9, 0, Math.PI * 2);
+            ctx.fillStyle = "#fde047";
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+
+        // Bottom IST Time Axis labels
+        const labelEvery = Math.max(5, Math.round(bars / 6));
+        ctx.fillStyle = mutedCol;
+        ctx.font = "10px -apple-system, BlinkMacSystemFont, sans-serif";
+        for (let i = visStart; i <= visEnd; i++) {
+          if (i % labelEvery === 0 || i === allCandles.length - 1) {
+            const cx = leftPad + (i - leftEdgeBar + 0.5) * slotW;
+            if (cx < leftPad + 14 || cx > plotRight - 20) continue;
+            const d = new Date(allCandles[i].time * 1000);
+            const hh = String(d.getHours()).padStart(2, "0");
+            const mm = String(d.getMinutes()).padStart(2, "0");
+            ctx.fillText(`${hh}:${mm}`, cx - 13, plotH + 14);
+          }
+        }
+      }
+
+      // Smoothly Gliding Dashed LTP line + Right-Axis Live Price Pill
+      const smoothLtp = bookAnim.ltp || ltp;
+      const ltpY = yOf(smoothLtp);
+      if (ltpY >= 6 && ltpY <= plotH - 6) {
+        ctx.save();
+        ctx.setLineDash([3, 4]);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(leftPad, ltpY);
+        ctx.lineTo(plotRight, ltpY);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = "#6c879e";
+        ctx.fillRect(plotRight + 1, ltpY - 8, rightAxisW - 2, 16);
+        ctx.fillStyle = "#081018";
+        ctx.font = "bold 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.fillText(Math.round(ltp).toLocaleString("en-IN"), plotRight + 5, ltpY + 3.5);
+      }
+
+      // Crosshair + Hover Price/Time Badges + OHLC readout
+      let hoveredCandle = null;
+      if (view.hoverX >= leftPad && view.hoverX < plotRight && view.hoverY >= 0 && view.hoverY < plotH) {
+        if (allCandles.length) {
+          const idx = Math.floor((view.hoverX - leftPad) / slotW + leftEdgeBar);
+          if (idx >= 0 && idx < allCandles.length) hoveredCandle = allCandles[idx];
+        }
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.42)";
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(view.hoverX, 0);
+        ctx.lineTo(view.hoverX, plotH);
+        ctx.moveTo(leftPad, view.hoverY);
+        ctx.lineTo(plotRight, view.hoverY);
+        ctx.stroke();
+        ctx.restore();
+
+        const pAtMouse = highP - (view.hoverY / plotH) * span;
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(plotRight + 1, Math.max(0, view.hoverY - 8), rightAxisW - 2, 16);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.fillText(Math.round(pAtMouse).toLocaleString("en-IN"), plotRight + 5, Math.max(11, view.hoverY + 3.5));
+      }
+
+      const shown = hoveredCandle || allCandles[allCandles.length - 1];
+      if (shown) {
+        const dt = new Date(shown.time * 1000);
+        const tStr = `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+        document.getElementById("ohlcHover").textContent =
+          `${tStr}  O:${shown.open.toFixed(1)} H:${shown.high.toFixed(1)} L:${shown.low.toFixed(1)} C:${shown.close.toFixed(1)}`;
+      }
+
+      canvas._geom = {
+        key: "ob",
+        plotLeft: leftPad,
+        plotRight,
+        plotTop: 0,
+        plotBottom: plotH,
+        plotW,
+        plotH,
+        slotW,
+        span,
+        priceAxisSide: "right",
+        timeAxisTop: plotH,
+      };
+    }
+
+    function renderOptionChain(state) {
+      const oc = state.option_chain || {};
+      const rows = oc.rows || [];
+      const sum = oc.summary || {};
+
+      const rem = Math.max(0, (oc.refresh_seconds || 60) - (oc.age_seconds || 0));
+      document.getElementById("oiRefreshMeta").textContent = `Next refresh in ${rem}s`;
+
+      document.getElementById("maxCeStrike").textContent = sum.max_ce_strike ? `${sum.max_ce_strike} CE` : "—";
+      document.getElementById("maxCeLots").textContent = sum.max_ce_lots ? `${fmtInt(sum.max_ce_lots)} lots` : "—";
+      document.getElementById("maxPeStrike").textContent = sum.max_pe_strike ? `${sum.max_pe_strike} PE` : "—";
+      document.getElementById("maxPeLots").textContent = sum.max_pe_lots ? `${fmtInt(sum.max_pe_lots)} lots` : "—";
+
+      const pcr = Number(sum.pcr || 0);
+      const pcrBias = pcr >= 1.05 ? "Bullish" : (pcr > 0 && pcr <= 0.92 ? "Bearish" : "Neutral");
+      const pcrEl = document.getElementById("pcrDisplay");
+      pcrEl.textContent = pcr ? `${pcr.toFixed(2)} (${pcrBias})` : "—";
+      pcrEl.style.color = pcr >= 1.05 ? "var(--buy-text)" : (pcr > 0 && pcr <= 0.92 ? "var(--sell-text)" : "var(--text-primary)");
+      document.getElementById("expiryDisplay").textContent = sum.expiry || "—";
+
+      document.getElementById("oiTotalsLabel").textContent = sum.total_ce_lots
+        ? `CE: ${fmtInt(sum.total_ce_lots)} | PE: ${fmtInt(sum.total_pe_lots)} lots`
+        : "Waiting for OI...";
+
+      const maxOi = Math.max(1, sum.max_oi_lots || 1);
+      const tbody = document.getElementById("oiTableBody");
+
+      tbody.innerHTML = rows.map((r) => {
+        const cePct = Math.min(100, (r.ce_oi_lots / maxOi) * 100);
+        const pePct = Math.min(100, (r.pe_oi_lots / maxOi) * 100);
+
+        const ceTop = r.ce_rank > 0;
+        const peTop = r.pe_rank > 0;
+
+        const ceRankBadge = ceTop ? `<span class="rank-tag">#${r.ce_rank}</span>` : "";
+        const peRankBadge = peTop ? `<span class="rank-tag">#${r.pe_rank}</span>` : "";
+
+        const ceChgSign = r.ce_chg_lots >= 0 ? "+" : "";
+        const peChgSign = r.pe_chg_lots >= 0 ? "+" : "";
+
+        return `<div class="oi-row ${r.is_atm ? "atm" : ""}" ${r.is_atm ? 'id="atmOiRow"' : ""}>
+          <div class="oi-chg ${r.ce_chg_lots >= 0 ? "pos" : "neg"}">${ceChgSign}${fmtInt(r.ce_chg_lots)}</div>
+          <div class="oi-bar-cell ce">
+            <div class="oi-bar ${ceTop ? "top" : ""}" style="width:${cePct.toFixed(1)}%"></div>
+            <span class="oi-val ${ceTop ? "top" : ""}">${ceRankBadge}${fmtInt(r.ce_oi_lots)}</span>
+          </div>
+          <div class="strike-cell">${r.strike}</div>
+          <div class="oi-bar-cell pe">
+            <div class="oi-bar ${peTop ? "top" : ""}" style="width:${pePct.toFixed(1)}%"></div>
+            <span class="oi-val ${peTop ? "top" : ""}">${fmtInt(r.pe_oi_lots)}${peRankBadge}</span>
+          </div>
+          <div class="oi-chg pe ${r.pe_chg_lots >= 0 ? "pos" : "neg"}">${peChgSign}${fmtInt(r.pe_chg_lots)}</div>
+        </div>`;
+      }).join("");
+
+      if (!centeredOiOnce && rows.length > 0) {
+        const atmEl = document.getElementById("atmOiRow");
+        if (atmEl) {
+          centeredOiOnce = true;
+          atmEl.scrollIntoView({ block: "center" });
+        }
+      }
+    }
+
+    function renderBigOrders(state) {
+      const bo = state.big_orders || {};
+      const items = bo.items || [];
+      const events = bo.events || [];
+      const nearWin = bo.near_window || 20;
+      const age = Number(bo.updated_ago_sec || 0);
+
+      document.getElementById("boUpdatedAgo").textContent = `Updated ${age}s ago`;
+      document.getElementById("boDepthLbl").textContent = `Depth within ${nearWin} pts`;
+      document.getElementById("boDepthVal").textContent = `${bo.depth_pct_usual ?? 100}% of usual`;
+      document.getElementById("boSpreadVal").textContent =
+        `${fmtPrice(bo.spread)} pts · usual ${fmtPrice(bo.usual_spread)}`;
+      document.getElementById("boBuyersPct").textContent = `Buyers ${bo.buyers_pct ?? 50}%`;
+      document.getElementById("boSellersPct").textContent = `Sellers ${bo.sellers_pct ?? 50}%`;
+      document.getElementById("boTugFill").style.width = `${bo.buyers_pct ?? 50}%`;
+      document.getElementById("boDisclaimer").textContent =
+        `Lots resting within ${nearWin} pts. They can be cancelled. Context, not a direction.`;
+
+      const basisSign = (bo.basis || 0) >= 0 ? "+" : "";
+      document.getElementById("boBasisLabel").textContent =
+        `Spot ≈ ${fmtInt(bo.spot_price || state.mid_price)}  |  Fut Basis: ${basisSign}${Number(bo.basis || 0).toFixed(1)} pts`;
+      document.getElementById("boUsualBandLabel").textContent =
+        `Usual ${bo.big_band || 5}-pt band ≈ ${bo.usual_band_lots || "—"} lots`;
+
+      const listEl = document.getElementById("boList");
+      if (!items.length) {
+        listEl.innerHTML = `<div class="bo-empty">
+          No band currently holds ≥ 2× the usual size (${bo.usual_band_lots || "—"} lots).<br>
+          Watching live ${state.contract_name || state.symbol} order book...
+        </div>`;
+      } else {
+        listEl.innerHTML = items.map((it) => {
+          const isSell = it.side === "SELL";
+          const colCls = isSell ? "bo-sell-col" : "bo-buy-col";
+          const sideTitle = isSell ? "SELL ORDERS" : "BUY ORDERS";
+          const rangeText = `${fmtInt(it.band_low)}–${fmtInt(it.band_high)}`;
+
+          return `<div class="bo-item">
+            <div class="bo-row1">
+              <span class="bo-side-label ${colCls}">${sideTitle}</span>
+              <span class="bo-mult ${colCls}">${it.mult_label}</span>
+            </div>
+            <div class="bo-row2">
+              <span class="bo-range">${rangeText}</span>
+              <span class="bo-dist">${it.distance_label}</span>
+            </div>
+            <div class="bo-row3">${fmtInt(it.lots)} lots · ${it.resting_label}</div>
+            <div class="bo-row4">Spot ≈ ${fmtInt(it.implied_spot)} · ${fmtInt(it.nearest_strike)} strike</div>
+          </div>`;
+        }).join("");
+      }
+
+      // Right Panel Top: Strike OI Alignment for active Big Orders
+      const confEl = document.getElementById("boConfluenceList");
+      const oiSummary = (state.option_chain && state.option_chain.summary) || {};
+      if (!items.length) {
+        confEl.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); padding:6px 2px;">
+          Active big orders will map automatically to their nearest Option Strike OI here.
+        </div>`;
+      } else {
+        confEl.innerHTML = items.slice(0, 5).map((it) => {
+          const isSell = it.side === "SELL";
+          const colCls = isSell ? "bo-sell-col" : "bo-buy-col";
+          const isMaxWall = isSell
+            ? (it.nearest_strike === oiSummary.max_ce_strike)
+            : (it.nearest_strike === oiSummary.max_pe_strike);
+          const tag = isMaxWall
+            ? `<span style="color:#f59e0b; font-weight:800; margin-left:6px;">★ Max OI Wall</span>`
+            : "";
+          const ceStr = it.ce_oi_lots ? `CE: ${fmtInt(it.ce_oi_lots)}` : "CE: —";
+          const peStr = it.pe_oi_lots ? `PE: ${fmtInt(it.pe_oi_lots)}` : "PE: —";
+
+          return `<div class="conf-row">
+            <div>
+              <strong class="${colCls}">${it.side}</strong>
+              <strong style="margin-left:4px;">${fmtInt(it.band_low)}–${fmtInt(it.band_high)}</strong>
+              <span style="color:var(--text-muted); margin-left:5px;">&rarr; ${fmtInt(it.nearest_strike)} strike</span>
+              ${tag}
+            </div>
+            <div style="color:var(--text-secondary); font-weight:600;">${ceStr} | ${peStr}</div>
+          </div>`;
+        }).join("");
+      }
+
+      // Right Panel Bottom: Recent Wall Appeared / Pulled Log
+      const evEl = document.getElementById("boEventList");
+      if (!events.length) {
+        evEl.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); padding:10px 0;">
+          Listening for new ≥2× resting walls appearing or being pulled...
+        </div>`;
+      } else {
+        evEl.innerHTML = events.map((ev) => {
+          const isSell = ev.side === "SELL";
+          const colCls = isSell ? "bo-sell-col" : "bo-buy-col";
+          const badge = ev.type === "APPEARED" ? "NEW" : "GONE";
+          const badgeCol = ev.type === "APPEARED" ? "color:var(--text-primary);" : "color:var(--text-muted);";
+          return `<div class="event-row">
+            <div>
+              <span style="color:var(--text-muted); margin-right:5px;">${ev.time}</span>
+              <strong style="${badgeCol}">${badge}</strong>
+              <strong class="${colCls}" style="margin-left:4px;">${ev.side} ${ev.range_label}</strong>
+            </div>
+            <div style="color:var(--text-secondary);">${ev.detail}</div>
+          </div>`;
+        }).join("");
+      }
+    }
+
+    function drawBigOrderZones(state) {
+      const canvas = document.getElementById("boZoneCanvas");
+      if (!canvas || !canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const view = chartViews.bo;
+      const autoBtn = document.getElementById("btnBoAuto");
+      if (autoBtn) autoBtn.classList.toggle("active", isChartAuto("bo"));
+
+      const styles = getComputedStyle(document.documentElement);
+      const borderCol = styles.getPropertyValue("--border-subtle").trim() || "#1f2b3e";
+      const mutedCol = styles.getPropertyValue("--text-muted").trim() || "#64748b";
+      const panelAlt = styles.getPropertyValue("--bg-panel-alt").trim() || "#161f2e";
+
+      const allCandles = state.candles || [];
+      const items = ((state.big_orders && state.big_orders.items) || []);
+      const mid = Number(state.mid_price || 25000);
+
+      // Broker layout: Plot on left/center, interactive Price Axis on RIGHT (58px), Time Axis at BOTTOM (22px)
+      const leftPad = 8;
+      const rightAxisW = 58;
+      const bottomAxisH = 22;
+      const plotRight = W - rightAxisW;
+      const plotW = Math.max(40, plotRight - leftPad);
+      const plotH = Math.max(40, H - bottomAxisH);
+
+      const bars = Math.max(12, Math.min(380, view.visibleBars));
+      const maxPan = Math.max(0, allCandles.length - 5);
+      view.panBars = Math.max(-bars * 0.5, Math.min(maxPan, view.panBars));
+
+      const rightPadBars = view.panBars === 0 ? 5 : 0;
+      const rightEdgeBar = Math.max(0, allCandles.length - 1) + rightPadBars - view.panBars;
+      const leftEdgeBar = rightEdgeBar - bars;
+      const slotW = plotW / bars;
+
+      const visStart = Math.max(0, Math.floor(leftEdgeBar));
+      const visEnd = Math.min(Math.max(0, allCandles.length - 1), Math.ceil(rightEdgeBar));
+      const visCandles = allCandles.slice(visStart, visEnd + 1);
+
+      // Balanced vertical scale (never over-zoomed by default; zoomable freely via wheel or right price-axis drag)
+      let rawHi = mid + 25;
+      let rawLo = mid - 25;
+      if (visCandles.length) {
+        const latestTs = visCandles[visCandles.length - 1].time;
+        const sessionPool = visCandles.filter((c) => (latestTs - c.time) <= 14400);
+        const pool = sessionPool.length ? sessionPool : visCandles;
+        rawHi = Math.max(...pool.map((c) => c.high), mid + 10);
+        rawLo = Math.min(...pool.map((c) => c.low), mid - 10);
+      }
+      for (const it of items) {
+        if (it.band_high > rawHi) rawHi = it.band_high;
+        if (it.band_low < rawLo) rawLo = it.band_low;
+      }
+
+      const minAutoSpan = state.symbol === "SENSEX" ? 360 : (state.symbol === "BANKNIFTY" ? 260 : 120);
+      const baseSpan = Math.max(minAutoSpan, (rawHi - rawLo) * 1.24);
+      const span = Math.max(8, baseSpan * view.yZoom);
+      const centerP = ((rawHi + rawLo) / 2) + view.yPanPts;
+      const highP = centerP + span / 2;
+      const lowP = centerP - span / 2;
+
+      const rangeEl = document.getElementById("boRangeLabel");
+      if (rangeEl) {
+        rangeEl.textContent = `${Math.round(bars)} bars · ${Math.round(lowP).toLocaleString("en-IN")}–${Math.round(highP).toLocaleString("en-IN")}`;
+      }
+
+      const yOf = (p) => ((highP - p) / span) * plotH;
+
+      // Subtle interactive axis hover highlight (Right Price Axis & Bottom Time Axis)
+      if (view.hoverX >= plotRight) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.07)";
+        ctx.fillRect(plotRight, 0, rightAxisW, plotH);
+      }
+      if (view.hoverY >= plotH) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.07)";
+        ctx.fillRect(0, plotH, plotRight, bottomAxisH);
+      }
+
+      // Axis separator borders
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plotRight, 0);
+      ctx.lineTo(plotRight, H);
+      ctx.moveTo(0, plotH);
+      ctx.lineTo(W, plotH);
+      ctx.stroke();
+
+      // Horizontal price grid + Right-side price scale labels (like Zerodha Kite / Upstox / TradingView)
+      const step = chooseGridStep(span, plotH);
+      const firstGrid = Math.ceil(lowP / step) * step;
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 0.6;
+      ctx.fillStyle = mutedCol;
+      ctx.font = "10px -apple-system, BlinkMacSystemFont, sans-serif";
+      for (let gp = firstGrid; gp <= highP; gp += step) {
+        const y = yOf(gp);
+        if (y < 6 || y > plotH - 6) continue;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(plotRight, y);
+        ctx.stroke();
+        ctx.fillText(gp.toLocaleString("en-IN"), plotRight + 6, y + 3);
+      }
+
+      // Clip inside main plot area for Resting Wall Zones + Candles
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(leftPad, 0, plotW, plotH);
+      ctx.clip();
+
+      // 1. Shaded Resting Wall Zones
+      for (const it of items) {
+        const yTop = yOf(it.band_high);
+        const yBot = yOf(it.band_low);
+        if (yBot < 0 || yTop > plotH) continue;
+        const bandH = Math.max(3, yBot - yTop);
+        const isSell = it.side === "SELL";
+
+        ctx.fillStyle = isSell ? "rgba(239, 83, 80, 0.16)" : "rgba(45, 212, 191, 0.15)";
+        ctx.fillRect(leftPad, yTop, plotW, bandH);
+
+        ctx.strokeStyle = isSell ? "rgba(239, 83, 80, 0.65)" : "rgba(45, 212, 191, 0.65)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(leftPad, yTop, plotW, bandH);
+
+        ctx.fillStyle = isSell ? "#f87171" : "#2dd4bf";
+        ctx.font = "bold 10px -apple-system, BlinkMacSystemFont, sans-serif";
+        const tagText = `${it.side} ${fmtInt(it.band_low)}–${fmtInt(it.band_high)} · ${fmtInt(it.lots)}L (${it.mult_label}) · ${it.resting_label}`;
+        const textY = bandH >= 14 ? (yTop + Math.min(bandH - 3, 12)) : Math.max(11, yTop - 3);
+        ctx.fillText(tagText, leftPad + 6, textY);
+      }
+
+      // 2. 1-Minute Candles
+      const bodyW = Math.max(2, Math.min(11, slotW * 0.64));
+      for (let i = visStart; i <= visEnd; i++) {
+        if (!allCandles.length) break;
+        const c = allCandles[i];
+        const cx = leftPad + (i - leftEdgeBar + 0.5) * slotW;
+        if (cx < leftPad - slotW || cx > plotRight + slotW) continue;
+
+        const yO = yOf(c.open);
+        const yC = yOf(c.close);
+        const yH = yOf(c.high);
+        const yL = yOf(c.low);
+        const isUp = c.close >= c.open;
+        const col = isUp ? CANDLE_UP_COLOR : CANDLE_DOWN_COLOR;
+
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx, yH);
+        ctx.lineTo(cx, yL);
+        ctx.stroke();
+
+        const topY = Math.min(yO, yC);
+        const bh = Math.max(1.6, Math.abs(yC - yO));
+        ctx.fillStyle = col;
+        ctx.fillRect(cx - bodyW / 2, topY, bodyW, bh);
+      }
+
+      // 3. Dashed Mid-Price Line
+      const midY = yOf(mid);
+      if (midY >= 0 && midY <= plotH) {
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = MID_LINE_COLOR;
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.moveTo(leftPad, midY);
+        ctx.lineTo(plotRight, midY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.restore();
+
+      // Right-Axis Live Mid Price Tag
+      if (midY >= 6 && midY <= plotH - 6) {
+        ctx.fillStyle = "#d97706";
+        ctx.fillRect(plotRight + 1, midY - 8, rightAxisW - 2, 16);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 9.5px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText(Math.round(mid).toLocaleString("en-IN"), plotRight + 5, midY + 3.5);
+      }
+
+      // Bottom IST Time Axis labels
+      if (allCandles.length) {
+        const labelEvery = Math.max(5, Math.round(bars / 7));
+        ctx.fillStyle = mutedCol;
+        ctx.font = "10px -apple-system, BlinkMacSystemFont, sans-serif";
+        for (let i = visStart; i <= visEnd; i++) {
+          if (i % labelEvery === 0 || i === allCandles.length - 1) {
+            const cx = leftPad + (i - leftEdgeBar + 0.5) * slotW;
+            if (cx < leftPad + 16 || cx > plotRight - 20) continue;
+            const d = new Date(allCandles[i].time * 1000);
+            const hh = String(d.getHours()).padStart(2, "0");
+            const mm = String(d.getMinutes()).padStart(2, "0");
+            ctx.fillText(`${hh}:${mm}`, cx - 14, plotH + 14);
+          }
+        }
+      }
+
+      // Interactive Crosshair + Right Price Pill + Bottom Time Pill + OHLC readout
+      let hoveredCandle = null;
+      if (view.hoverX >= leftPad && view.hoverX < plotRight && view.hoverY >= 0 && view.hoverY < plotH) {
+        const idx = Math.floor((view.hoverX - leftPad) / slotW + leftEdgeBar);
+        if (idx >= 0 && idx < allCandles.length) hoveredCandle = allCandles[idx];
+
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(view.hoverX, 0);
+        ctx.lineTo(view.hoverX, plotH);
+        ctx.moveTo(leftPad, view.hoverY);
+        ctx.lineTo(plotRight, view.hoverY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Hovered Price Pill on Right Axis
+        const pAtMouse = highP - (view.hoverY / plotH) * span;
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(plotRight + 1, Math.max(0, view.hoverY - 8), rightAxisW - 2, 16);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 9.5px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText(Math.round(pAtMouse).toLocaleString("en-IN"), plotRight + 5, Math.max(11, view.hoverY + 3.5));
+
+        // Hovered Time Pill on Bottom Axis
+        if (hoveredCandle) {
+          const d = new Date(hoveredCandle.time * 1000);
+          const tStr = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+          const pillX = Math.max(4, Math.min(plotRight - 42, view.hoverX - 20));
+          ctx.fillStyle = "#334155";
+          ctx.fillRect(pillX, plotH + 2, 40, 17);
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillText(tStr, pillX + 6, plotH + 14);
+        }
+      }
+
+      const shown = hoveredCandle || allCandles[allCandles.length - 1];
+      const ohlcEl = document.getElementById("boOhlcHover");
+      if (shown && ohlcEl) {
+        const dt = new Date(shown.time * 1000);
+        const tStr = `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+        ohlcEl.textContent =
+          `${tStr}  O:${shown.open.toFixed(1)}  H:${shown.high.toFixed(1)}  L:${shown.low.toFixed(1)}  C:${shown.close.toFixed(1)}`;
+      }
+
+      canvas._geom = {
+        key: "bo",
+        plotLeft: leftPad,
+        plotRight,
+        plotTop: 0,
+        plotBottom: plotH,
+        plotW,
+        plotH,
+        slotW,
+        span,
+        priceAxisSide: "right",
+        timeAxisTop: plotH,
+      };
+    }
+
+    // ========================================================================
+    // BROKER-STYLE MOUSE INTERACTIONS (Wheel Zoom · Drag Pan · Axis Drag Zoom)
+    // ========================================================================
+    function bindBrokerChart(canvasId, key) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const view = chartViews[key];
+      let dragState = null;
+
+      const redraw = () => {
+        if (!latestState) return;
+        if (key === "ob") drawCandles(latestState, computeDisplayLadder(latestState));
+        else if (key === "dom") drawOrderBookCanvas(latestState);
+        else drawBigOrderZones(latestState);
+      };
+
+      const unlockObSyncIfNeeded = () => {
+        if (key === "ob" && syncPriceScale) {
+          syncPriceScale = false;
+          const btn = document.getElementById("btnScaleSync");
+          if (btn) { btn.classList.remove("active"); btn.textContent = "Full Chart"; }
+        }
+      };
+
+      const zoneAt = (x, y, g) => {
+        if (!g) return "plot";
+        if (g.priceAxisSide === "right" && x >= g.plotRight) return "price";
+        if (g.priceAxisSide === "left" && x <= g.plotLeft) return "price";
+        if (g.priceAxisSide === "spine" && x >= g.spineLeft && x <= g.spineRight && y < g.timeAxisTop) return "price";
+        if (y >= g.timeAxisTop) return "time";
+        return "plot";
+      };
+
+      const updateCursor = (x, y) => {
+        if (dragState) {
+          canvas.style.cursor = dragState.mode === "price" ? "ns-resize"
+            : (dragState.mode === "time" ? "ew-resize" : "grabbing");
+          return;
+        }
+        const z = zoneAt(x, y, canvas._geom);
+        canvas.style.cursor = z === "price" ? "ns-resize" : (z === "time" ? "ew-resize" : "crosshair");
+      };
+
+      canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+
+      canvas.addEventListener("mousedown", (ev) => {
+        const r = canvas.getBoundingClientRect();
+        const x = ev.clientX - r.left;
+        const y = ev.clientY - r.top;
+        const g = canvas._geom;
+        if (!g) return;
+
+        const z = zoneAt(x, y, g);
+        const mode = ev.button === 2 ? "zoom2d" : z;
+        dragState = {
+          mode,
+          startX: x,
+          startY: y,
+          lastX: x,
+          lastY: y,
+          startBars: view.visibleBars,
+          startYZoom: view.yZoom,
+        };
+        view.dragging = true;
+        updateCursor(x, y);
+      });
+
+      window.addEventListener("mousemove", (ev) => {
+        const r = canvas.getBoundingClientRect();
+        const x = ev.clientX - r.left;
+        const y = ev.clientY - r.top;
+        const inside = x >= 0 && x <= r.width && y >= 0 && y <= r.height;
+
+        if (!dragState) {
+          if (inside) {
+            view.hoverX = x;
+            view.hoverY = y;
+            updateCursor(x, y);
+            redraw();
+          }
+          return;
+        }
+
+        const g = canvas._geom;
+        if (!g) return;
+        const dx = x - dragState.lastX;
+        const dy = y - dragState.lastY;
+        dragState.lastX = x;
+        dragState.lastY = y;
+
+        if (dragState.mode === "price") {
+          // Drag down on price scale = compress candles (zoom out Y); drag up = stretch candles (zoom in Y)
+          unlockObSyncIfNeeded();
+          view.yZoom = Math.max(0.2, Math.min(8.0, view.yZoom * Math.exp(dy * 0.0065)));
+        } else if (dragState.mode === "time") {
+          // Drag left on time scale = more candles (zoom out X); drag right = fewer wider candles (zoom in X)
+          view.visibleBars = Math.max(12, Math.min(380, view.visibleBars * Math.exp(-dx * 0.0065)));
+        } else if (dragState.mode === "zoom2d") {
+          // Right-click drag anywhere = zoom X & Y smoothly
+          unlockObSyncIfNeeded();
+          view.visibleBars = Math.max(12, Math.min(380, view.visibleBars * Math.exp(-dx * 0.005)));
+          view.yZoom = Math.max(0.2, Math.min(8.0, view.yZoom * Math.exp(dy * 0.006)));
+        } else {
+          // Left-click drag inside plot = smooth 1:1 2D Pan (horizontal candles + vertical price)
+          view.panBars += dx / Math.max(1, g.slotW);
+          if (Math.abs(dy) > 0) {
+            unlockObSyncIfNeeded();
+            view.yPanPts += (dy / Math.max(20, g.plotH)) * g.span;
+          }
+        }
+        view.hoverX = x;
+        view.hoverY = y;
+        redraw();
+      });
+
+      window.addEventListener("mouseup", (ev) => {
+        if (!dragState) return;
+        dragState = null;
+        view.dragging = false;
+        const r = canvas.getBoundingClientRect();
+        updateCursor(ev.clientX - r.left, ev.clientY - r.top);
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        if (!dragState) {
+          view.hoverX = -1;
+          view.hoverY = -1;
+          redraw();
+        }
+      });
+
+      canvas.addEventListener("dblclick", (ev) => {
+        const r = canvas.getBoundingClientRect();
+        const z = zoneAt(ev.clientX - r.left, ev.clientY - r.top, canvas._geom);
+        if (z === "price") {
+          view.yZoom = 1.0;
+          view.yPanPts = 0;
+          redraw();
+        } else if (z === "time") {
+          view.visibleBars = view.defaultBars;
+          view.panBars = 0;
+          redraw();
+        } else {
+          resetChart(key);
+        }
+      });
+
+      canvas.addEventListener("wheel", (ev) => {
+        ev.preventDefault();
+        const g = canvas._geom;
+        if (!g) return;
+        const r = canvas.getBoundingClientRect();
+        const x = ev.clientX - r.left;
+        const y = ev.clientY - r.top;
+        const z = zoneAt(x, y, g);
+        const zoomOut = ev.deltaY > 0;
+        const xFactor = zoomOut ? 1.15 : (1 / 1.15);
+        const yFactor = zoomOut ? 1.10 : (1 / 1.10);
+
+        if (key === "dom" || z === "price" || ev.ctrlKey || ev.shiftKey) {
+          unlockObSyncIfNeeded();
+          view.yZoom = Math.max(0.25, Math.min(6.0, view.yZoom * (zoomOut ? 1.14 : (1 / 1.14))));
+        } else if (z === "time") {
+          view.visibleBars = Math.max(12, Math.min(380, view.visibleBars * xFactor));
+        } else {
+          // Anchor horizontal zoom around mouse X position
+          const oldBars = view.visibleBars;
+          const newBars = Math.max(12, Math.min(380, oldBars * xFactor));
+          const fracRight = Math.max(0, Math.min(1, (g.plotRight - x) / Math.max(1, g.plotW)));
+          view.panBars += (oldBars - newBars) * fracRight;
+          view.visibleBars = newBars;
+
+          if (key === "bo" || key === "ob") {
+            view.yZoom = Math.max(0.25, Math.min(6.0, view.yZoom * yFactor));
+          }
+        }
+        view.hoverX = x;
+        view.hoverY = y;
+        redraw();
+      }, { passive: false });
+
+      // Full Android Mobile Touch Support: 1-Finger Pan / Axis Zoom + 2-Finger Pinch Zoom + Double-Tap Reset
+      let touchState = null;
+      let lastTapTs = 0;
+
+      canvas.addEventListener("touchstart", (ev) => {
+        const g = canvas._geom;
+        if (!g) return;
+        const r = canvas.getBoundingClientRect();
+
+        if (ev.touches.length === 1) {
+          const now = Date.now();
+          const x = ev.touches[0].clientX - r.left;
+          const y = ev.touches[0].clientY - r.top;
+          if (now - lastTapTs < 300) {
+            ev.preventDefault();
+            resetChart(key);
+            lastTapTs = 0;
+            return;
+          }
+          lastTapTs = now;
+          const z = zoneAt(x, y, g);
+          touchState = { kind: "one", mode: z, lastX: x, lastY: y };
+          view.dragging = true;
+        } else if (ev.touches.length === 2) {
+          ev.preventDefault();
+          const dx = ev.touches[0].clientX - ev.touches[1].clientX;
+          const dy = ev.touches[0].clientY - ev.touches[1].clientY;
+          const midX = ((ev.touches[0].clientX + ev.touches[1].clientX) * 0.5) - r.left;
+          touchState = {
+            kind: "pinch",
+            startDist: Math.max(12, Math.hypot(dx, dy)),
+            startBars: view.visibleBars,
+            startYZoom: view.yZoom,
+            startPan: view.panBars,
+            midX,
+          };
+          view.dragging = true;
+        }
+      }, { passive: false });
+
+      canvas.addEventListener("touchmove", (ev) => {
+        const g = canvas._geom;
+        if (!g || !touchState) return;
+        ev.preventDefault();
+        const r = canvas.getBoundingClientRect();
+
+        if (touchState.kind === "one" && ev.touches.length === 1) {
+          const x = ev.touches[0].clientX - r.left;
+          const y = ev.touches[0].clientY - r.top;
+          const dx = x - touchState.lastX;
+          const dy = y - touchState.lastY;
+          touchState.lastX = x;
+          touchState.lastY = y;
+
+          if (touchState.mode === "price") {
+            unlockObSyncIfNeeded();
+            view.yZoom = Math.max(0.25, Math.min(6.0, view.yZoom * Math.exp(dy * 0.007)));
+          } else if (touchState.mode === "time") {
+            view.visibleBars = Math.max(12, Math.min(380, view.visibleBars * Math.exp(-dx * 0.007)));
+          } else {
+            view.panBars += dx / Math.max(1, g.slotW);
+            unlockObSyncIfNeeded();
+            view.yPanPts += (dy / Math.max(20, g.plotH)) * g.span;
+          }
+          view.hoverX = x;
+          view.hoverY = y;
+          redraw();
+        } else if (ev.touches.length === 2) {
+          const dx = ev.touches[0].clientX - ev.touches[1].clientX;
+          const dy = ev.touches[0].clientY - ev.touches[1].clientY;
+          const dist = Math.max(12, Math.hypot(dx, dy));
+          if (touchState.kind !== "pinch") {
+            touchState = {
+              kind: "pinch",
+              startDist: dist,
+              startBars: view.visibleBars,
+              startYZoom: view.yZoom,
+              startPan: view.panBars,
+              midX: ((ev.touches[0].clientX + ev.touches[1].clientX) * 0.5) - r.left,
+            };
+            return;
+          }
+          const scale = touchState.startDist / dist; // pinch out (dist bigger) => scale < 1 => zoom in!
+          if (key === "dom") {
+            view.yZoom = Math.max(0.3, Math.min(5.0, touchState.startYZoom * scale));
+          } else {
+            unlockObSyncIfNeeded();
+            const newBars = Math.max(12, Math.min(380, touchState.startBars * scale));
+            const fracRight = Math.max(0, Math.min(1, (g.plotRight - touchState.midX) / Math.max(1, g.plotW)));
+            view.panBars = touchState.startPan + (touchState.startBars - newBars) * fracRight;
+            view.visibleBars = newBars;
+            view.yZoom = Math.max(0.25, Math.min(6.0, touchState.startYZoom * Math.pow(scale, 0.7)));
+          }
+          redraw();
+        }
+      }, { passive: false });
+
+      const endTouch = () => {
+        touchState = null;
+        view.dragging = false;
+        view.hoverX = -1;
+        view.hoverY = -1;
+      };
+      canvas.addEventListener("touchend", endTouch);
+      canvas.addEventListener("touchcancel", endTouch);
+    }
+
+    bindBrokerChart("candleCanvas", "ob");
+    bindBrokerChart("bookCanvas", "dom");
+    bindBrokerChart("boZoneCanvas", "bo");
+
+    // ========================================================================
+    // DRAGGABLE BOX RESIZERS (Shrink / Enlarge any box + persist in browser)
+    // ========================================================================
+    (function initBoxResizers() {
+      const applyRatios = (wsId, ratios) => {
+        const ws = document.getElementById(wsId);
+        if (!ws || !Array.isArray(ratios) || ratios.length !== 3) return;
+        ws.style.setProperty("--c1", `${ratios[0].toFixed(4)}fr`);
+        ws.style.setProperty("--c2", `${ratios[1].toFixed(4)}fr`);
+        ws.style.setProperty("--c3", `${ratios[2].toFixed(4)}fr`);
+      };
+
+      for (const wsId of ["tabOrderBook", "tabBigOrders"]) {
+        try {
+          const saved = JSON.parse(localStorage.getItem(`boxSplit_${wsId}`) || "null");
+          if (saved && saved.length === 3 && saved.every((n) => Number.isFinite(n) && n > 0.05)) {
+            applyRatios(wsId, saved);
+          }
+        } catch (_e) {}
+      }
+
+      let activeResize = null;
+
+      document.querySelectorAll(".col-resizer").forEach((handle) => {
+        handle.addEventListener("mousedown", (ev) => {
+          ev.preventDefault();
+          const wsId = handle.getAttribute("data-ws");
+          const idx = Number(handle.getAttribute("data-idx") || 0);
+          const ws = document.getElementById(wsId);
+          if (!ws) return;
+
+          const boxes = Array.from(ws.children).filter((el) => !el.classList.contains("col-resizer"));
+          if (boxes.length !== 3) return;
+
+          const widths = boxes.map((b) => b.getBoundingClientRect().width);
+          handle.classList.add("dragging");
+          document.body.style.cursor = "col-resize";
+
+          activeResize = {
+            handle,
+            wsId,
+            idx,
+            startX: ev.clientX,
+            startWidths: widths,
+            totalW: widths[0] + widths[1] + widths[2],
+          };
+        });
+
+        handle.addEventListener("dblclick", () => {
+          const wsId = handle.getAttribute("data-ws");
+          const ws = document.getElementById(wsId);
+          if (!ws) return;
+          ws.style.removeProperty("--c1");
+          ws.style.removeProperty("--c2");
+          ws.style.removeProperty("--c3");
+          try { localStorage.removeItem(`boxSplit_${wsId}`); } catch (_e) {}
+          if (latestState) renderAll(latestState);
+        });
+      });
+
+      window.addEventListener("mousemove", (ev) => {
+        if (!activeResize) return;
+        const { wsId, idx, startX, startWidths, totalW } = activeResize;
+        const minW = 190;
+        const pairSum = startWidths[idx] + startWidths[idx + 1];
+        let dx = ev.clientX - startX;
+
+        let newLeft = startWidths[idx] + dx;
+        newLeft = Math.max(minW, Math.min(pairSum - minW, newLeft));
+        const newRight = pairSum - newLeft;
+
+        const nextW = [...startWidths];
+        nextW[idx] = newLeft;
+        nextW[idx + 1] = newRight;
+
+        const ratios = nextW.map((w) => (w / Math.max(1, totalW)) * 3.0);
+        applyRatios(wsId, ratios);
+        try { localStorage.setItem(`boxSplit_${wsId}`, JSON.stringify(ratios)); } catch (_e) {}
+        if (latestState) renderAll(latestState);
+      });
+
+      window.addEventListener("mouseup", () => {
+        if (!activeResize) return;
+        activeResize.handle.classList.remove("dragging");
+        document.body.style.cursor = "";
+        activeResize = null;
+      });
+    })();
+
+    window.addEventListener("resize", () => {
+      if (!latestState) return;
+      if (activeTab === "book") {
+        drawCandles(latestState, computeDisplayLadder(latestState));
+        drawOrderBookCanvas(latestState, 0);
+      } else {
+        drawBigOrderZones(latestState);
+      }
+    });
+
+    // Real-time Server-Sent Events stream (~10 Hz live tick stream) + Automatic Watchdog Fallback
+    let liveEvtSource = null;
+    function connectLiveStream() {
+      if (isServerlessMode || typeof EventSource === "undefined") return;
+      try {
+        if (liveEvtSource) {
+          try { liveEvtSource.close(); } catch (_e) {}
+        }
+        liveEvtSource = new EventSource("/api/stream");
+        liveEvtSource.onmessage = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.data);
+            ingestState(parsed);
+          } catch (_err) {}
+        };
+        liveEvtSource.onerror = () => {
+          if (isServerlessMode && liveEvtSource) {
+            try { liveEvtSource.close(); } catch (_e) {}
+            liveEvtSource = null;
+          }
+        };
+      } catch (_e) {}
+    }
+
+    // 60 FPS Continuous Smooth Canvas Animation Loop (gliding bars, trade flashes, pulled ghosts, live candle tip)
+    function animLoop(nowTs) {
+      const dt = Math.min(0.08, Math.max(0.001, (nowTs - bookAnim.lastFrameTs) * 0.001));
+      bookAnim.lastFrameTs = nowTs;
+
+      if (latestState && !document.hidden) {
+        stepOrderBookPhysics(latestState, dt);
+        if (activeTab === "book") {
+          const displayLadder = computeDisplayLadder(latestState);
+          drawOrderBookCanvas(latestState, dt);
+          drawCandles(latestState, displayLadder);
+        }
+      }
+      requestAnimationFrame(animLoop);
+    }
+
+    if (navigator.userAgent && navigator.userAgent.includes("NiftyOrderBookAPK")) {
+      const apkBtn = document.getElementById("mobApkLink");
+      if (apkBtn) apkBtn.style.display = "none";
+    }
+
+    fetchState();
+    connectLiveStream();
+    requestAnimationFrame(animLoop);
+
+    // Live tick poller (on Vercel Serverless: smooth 1.1s live quotes; on Render/Railway/PC: SSE watchdog)
+    setInterval(() => {
+      if (isServerlessMode) {
+        if (!document.hidden) fetchState();
+        return;
+      }
+      if (Date.now() - bookAnim.lastStreamTs > 2200) {
+        fetchState();
+        if (!liveEvtSource || liveEvtSource.readyState === 2) {
+          connectLiveStream();
+        }
+      }
+    }, 1150);
+  </script>
+</body>
+</html>
